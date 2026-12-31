@@ -35,8 +35,7 @@ for exactly the types you marked, and you can step into every line of it.
 [API and compiler messages](docs/reference.md) ·
 [Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
 
-> **This is a preview.** What is on this page works, unless it says that it is
-> coming. Names can still change.
+> **This is a preview.** What is on this page works. Names can still change.
 
 <p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 49 ns with Odinson and 283 ns with System.Text.Json; reading an order with eight lines 3.2 and 9.4 microseconds; writing the order 1.5 and 3.1 microseconds; reading a large object 92 and 207 microseconds. A complete WebAssembly program that reads and writes 30 record types is 812 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 376 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
@@ -108,8 +107,16 @@ adds 80 KB and 34 KB.
 ## Everything you need, nothing you don't
 
 **Your types as they are.** Classes, records and structs, constructors, `required` and
-`init` members, nullable values, enums as numbers or names, arrays, lists, sets,
-dictionaries and the usual values from `decimal` to `DateTimeOffset`, `Guid` and `Uri`.
+`init` members, nullable values, enums as numbers or names, numbers in strings, arrays,
+lists, sets, dictionaries and the usual values from `decimal` to `DateTimeOffset`, `Guid`
+and `Uri`.
+
+**Derived types.** `[JsonDerivedType]` on a base class says which types there are. The
+member that names the type may stand anywhere in the object.
+
+**JSON you don't know.** [`JsonValue`](docs/usage.md#json-you-dont-know) holds a value of
+any shape. With `[JsonExtensionData]` a type keeps the members that it doesn't know, and
+writes them again.
 
 **Streams of any length.** `FromJsonArrayAsync` and `FromJsonLinesAsync` read one element
 at a time and hold no more than that. `WriteJsonArrayAsync` and `WriteJsonLinesAsync` send
@@ -117,8 +124,9 @@ elements while they come. Only waiting for bytes is asynchronous, so there is on
 for each type, not two.
 
 **The attributes you know.** `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonInclude]`,
-`[JsonRequired]`, `[JsonConstructor]`, `[JsonPropertyOrder]` and
-`[JsonUnmappedMemberHandling]` from `System.Text.Json.Serialization` mean the same here.
+`[JsonRequired]`, `[JsonConstructor]`, `[JsonPropertyOrder]`, `[JsonNumberHandling]`,
+`[JsonUnmappedMemberHandling]` and [the others](docs/reference.md#the-attribute) from
+`System.Text.Json.Serialization` mean the same here.
 For camelCase names, say it once on the type:
 
 ```csharp
@@ -137,11 +145,15 @@ program.
 | Odinson is for you if | Stay with System.Text.Json if |
 | --- | --- |
 | You know your types when you build | You serialize types you only meet at run time |
-| You want lower CPU use, or to pay less for infrastructure | You need its options, or something from the list of what is coming |
+| You want lower CPU use, or to pay less for infrastructure | You need [an option that Odinson doesn't have](docs/from-system-text-json.md#what-to-replace-by-what) |
 | You ship Native AOT, WebAssembly, or care about startup and size | It is already fast enough for you |
 
 It needs .NET 10 or later, and C# 13 or later. [The design](docs/design.md) says what
 happens for every kind of input: Odinson follows the defaults of System.Text.Json.
+
+Missing something you can't live without?
+[Tell us in an issue](https://github.com/zion-sati/Odinson/issues). Now is the best
+time to shape it.
 
 ## Your own formats
 
@@ -162,12 +174,6 @@ public static class CelsiusConverter
 
 Put `[JsonConverter]` on the type, or on one property to change only that one. Objects,
 arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
-
-## Coming
-
-Missing something you can't live without?
-[Tell us in an issue](https://github.com/zion-sati/Odinson/issues). Now is the best
-time to shape it.
 
 ## Why "Odinson"?
 

@@ -18,6 +18,7 @@ string json = order!.ToJson();
   at a time.
 - Classes, records, structs, constructors, `required` and `init` members, enums as
   numbers or names, numbers in strings, collections and dictionaries.
+- Derived types, and `JsonValue` for JSON that no type describes.
 - `[JsonPropertyName]`, `[JsonIgnore]` and other attributes of
   `System.Text.Json.Serialization` keep their meaning.
 - Your own formats: a converter is two static methods, called directly.
@@ -30,4 +31,4 @@ still change. It needs .NET 10 or later.
 [API and compiler messages](https://github.com/zion-sati/Odinson/blob/main/docs/reference.md) ·
 [Moving from System.Text.Json](https://github.com/zion-sati/Odinson/blob/main/docs/from-system-text-json.md) ·
 [Samples](https://github.com/zion-sati/Odinson/tree/main/samples) ·
-[Benchmarks and roadmap](https://github.com/zion-sati/Odinson)
+[Benchmarks](https://github.com/zion-sati/Odinson)
