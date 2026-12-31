@@ -7,7 +7,7 @@
     <OptimizationPreference>Speed</OptimizationPreference>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Odinson.Benchmarks/Documents.cs;../Odinson.Benchmarks/Operations.cs" />
+    <Compile Include="../Odinson.Benchmarks/*.cs" Exclude="../Odinson.Benchmarks/Program.cs;../Odinson.Benchmarks/JsonBenchmarks.cs" />
     <Using Include="Odinson.JsonAttribute" Alias="JsonAttribute" />
     <ProjectReference Include="../../src/Odinson/Odinson.csproj" />
     <ProjectReference Include="../../src/Odinson.Generator/Odinson.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

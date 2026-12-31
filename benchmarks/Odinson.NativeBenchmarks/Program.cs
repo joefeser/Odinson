@@ -9,6 +9,8 @@ internal static class Program
 
     public static int Main(string[] args)
     {
+        if (args is ["Check"])
+            return Check.Run();
         if (args is not [var name, var count] || !int.TryParse(count, out int times) || Find(name) is not { } run)
         {
             Console.Error.WriteLine("Usage: Odinson.NativeBenchmarks <operation> <times>");
@@ -51,6 +53,12 @@ internal static class Program
             nameof(Operations.WriteOrderOdinson) => () => operations.WriteOrderOdinson(),
             nameof(Operations.WriteCatalogSystemTextJson) => () => operations.WriteCatalogSystemTextJson(),
             nameof(Operations.WriteCatalogOdinson) => () => operations.WriteCatalogOdinson(),
+            nameof(Operations.ReadAccountSystemTextJson) => () => operations.ReadAccountSystemTextJson(),
+            nameof(Operations.ReadAccountOdinson) => () => operations.ReadAccountOdinson(),
+            nameof(Operations.ReadAccountInOtherOrderSystemTextJson) => () => operations.ReadAccountInOtherOrderSystemTextJson(),
+            nameof(Operations.ReadAccountInOtherOrderOdinson) => () => operations.ReadAccountInOtherOrderOdinson(),
+            nameof(Operations.WriteAccountSystemTextJson) => () => operations.WriteAccountSystemTextJson(),
+            nameof(Operations.WriteAccountOdinson) => () => operations.WriteAccountOdinson(),
             _ => null,
         };
     }

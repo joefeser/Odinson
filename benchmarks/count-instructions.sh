@@ -11,14 +11,13 @@ dotnet publish -c Release -o "$work/program" -v q -nologo --use-current-runtime 
 export PERF_COMMANDS="$work/commands" PERF_ANSWERS="$work/answers"
 mkfifo "$PERF_COMMANDS" "$PERF_ANSWERS"
 
-for size in Event:1000000 Order:20000 Catalog:20; do
-  for direction in Read Write; do
-    for library in SystemTextJson Odinson; do
-      name="$direction${size%%:*}$library" times="${size##*:}"
-      printed=$(perf stat -x, -e "${EVENT:-instructions:u}" -D -1 --control "fifo:$PERF_COMMANDS,$PERF_ANSWERS" \
-        -o "$work/result" "$work/program/Odinson.NativeBenchmarks" "$name" "$times" 2> /dev/null | grep "^$name ")
-      awk -F, -v name="$name" -v runs=$((times * rounds)) -v time="${printed#* }" \
-        '$1 ~ /^[0-9]+$/ { sum += $1 } END { printf "%-28s %12d instructions   %s\n", name, sum / runs, time }' "$work/result"
-    done
+for operation in ReadEvent:1000000 WriteEvent:1000000 ReadOrder:20000 WriteOrder:20000 \
+    ReadAccount:1000 ReadAccountInOtherOrder:1000 WriteAccount:1000 ReadCatalog:20 WriteCatalog:20; do
+  for library in SystemTextJson Odinson; do
+    name="${operation%%:*}$library" times="${operation##*:}"
+    printed=$(perf stat -x, -e "${EVENT:-instructions:u}" -D -1 --control "fifo:$PERF_COMMANDS,$PERF_ANSWERS" \
+      -o "$work/result" "$work/program/Odinson.NativeBenchmarks" "$name" "$times" 2> /dev/null | grep "^$name ")
+    awk -F, -v name="$name" -v runs=$((times * rounds)) -v time="${printed#* }" \
+      '$1 ~ /^[0-9]+$/ { sum += $1 } END { printf "%-38s %12d instructions   %s\n", name, sum / runs, time }' "$work/result"
   done
 done

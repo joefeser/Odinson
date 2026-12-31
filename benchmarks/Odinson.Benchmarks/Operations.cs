@@ -12,6 +12,8 @@ internal sealed class Operations
     private readonly byte[] _event = Documents.Event.ToJsonUtf8Bytes();
     private readonly byte[] _order = Documents.Order.ToJsonUtf8Bytes();
     private readonly byte[] _catalog = Documents.Catalog.ToJsonUtf8Bytes();
+    private readonly byte[] _account = Documents.Account.ToJsonUtf8Bytes();
+    private readonly byte[] _accountInOtherOrder = OtherOrder.Of(Documents.Account.ToJsonUtf8Bytes());
     private readonly ArrayBufferWriter<byte> _output = new(OutputSize);
     private readonly Utf8JsonWriter _writer;
 
@@ -28,6 +30,14 @@ internal sealed class Operations
     public Catalog? ReadCatalogSystemTextJson() => JsonSerializer.Deserialize(_catalog, DocumentContext.Default.Catalog);
 
     public Catalog? ReadCatalogOdinson() => Catalog.FromJson(_catalog);
+
+    public Account? ReadAccountSystemTextJson() => JsonSerializer.Deserialize(_account, AccountContext.Default.Account);
+
+    public Account? ReadAccountOdinson() => Account.FromJson(_account);
+
+    public Account? ReadAccountInOtherOrderSystemTextJson() => JsonSerializer.Deserialize(_accountInOtherOrder, AccountContext.Default.Account);
+
+    public Account? ReadAccountInOtherOrderOdinson() => Account.FromJson(_accountInOtherOrder);
 
     public int WriteEventSystemTextJson() => Write(Documents.Event, DocumentContext.Default.Event);
 
@@ -53,6 +63,15 @@ internal sealed class Operations
     {
         _output.ResetWrittenCount();
         Documents.Catalog.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteAccountSystemTextJson() => Write(Documents.Account, AccountContext.Default.Account);
+
+    public int WriteAccountOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Account.WriteJson(_output);
         return _output.WrittenCount;
     }
 

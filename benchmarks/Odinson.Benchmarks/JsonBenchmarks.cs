@@ -48,4 +48,22 @@ public class JsonBenchmarks
 
     [Benchmark, BenchmarkCategory("Write catalog")]
     public int WriteCatalogOdinson() => _operations.WriteCatalogOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Read account")]
+    public Account? ReadAccountSystemTextJson() => _operations.ReadAccountSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Read account")]
+    public Account? ReadAccountOdinson() => _operations.ReadAccountOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Read account in another order")]
+    public Account? ReadAccountInOtherOrderSystemTextJson() => _operations.ReadAccountInOtherOrderSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Read account in another order")]
+    public Account? ReadAccountInOtherOrderOdinson() => _operations.ReadAccountInOtherOrderOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Write account")]
+    public int WriteAccountSystemTextJson() => _operations.WriteAccountSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Write account")]
+    public int WriteAccountOdinson() => _operations.WriteAccountOdinson();
 }
