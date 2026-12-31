@@ -254,3 +254,18 @@ public partial class DerivedInit : Named
 {
     public required int Must { get; set; }
 }
+
+// Remembers what its setters were called with.
+[Json]
+public partial class Observed
+{
+    internal static AsyncLocal<List<string>> Seen { get; } = new();
+
+    public int Number { get => 0; set => Add(value); }
+
+    public string? Text { get => null; set => Add(value); }
+
+    public bool Flag { get => false; set => Add(value); }
+
+    private static void Add(object? value) => Seen.Value!.Add($"{value}");
+}

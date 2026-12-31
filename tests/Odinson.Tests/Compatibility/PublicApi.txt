@@ -125,6 +125,7 @@ sealed class Odinson.JsonAttribute : Attribute
 ref struct Odinson.JsonReader
   hidden readonly Boolean CanLocate(JsonException error)
   hidden Void EndConverter(JsonConverterCall call)
+  hidden Boolean EndMember()
   Boolean EnterArray()
   Boolean EnterObject()
   hidden Void FailConverter(JsonConverterCall call, JsonException error)

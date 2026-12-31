@@ -57,6 +57,15 @@ public ref partial struct JsonReader
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool NextMember() => Next((byte)'}');
 
+    /// <summary>Whether a member's value was read and ends here: a comma or the object's end comes next, which is not read.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool EndMember()
+    {
+        if (Peek() is not (',' or '}'))
+            FailHere();
+        return !Failed;
+    }
+
     /// <summary>Reads exactly these bytes: a name in quotes with its colon, and the comma before it if there is one. Otherwise reads nothing.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool TryReadName(ReadOnlySpan<byte> name)
