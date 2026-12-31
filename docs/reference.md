@@ -131,8 +131,8 @@ The other public methods of both types are for the generated code.
 | | It means | What to do |
 | --- | --- | --- |
 | ODIN001 | The type with `[Json]`, or one around it, isn't `partial` | Add `partial` to the type that the message names |
-| ODIN002 | The type can't have `[Json]`: it is static, generic, abstract without a list of derived types, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
-| ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else give the member [a converter](usage.md#your-own-formats) |
+| ODIN002 | The type can't have `[Json]`: it is static, generic, abstract without a list of derived types, a `ref struct`, a collection, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T`. For a collection of your own, use a `List<T>` or a `Dictionary<K, V>` as the member, or [a converter](usage.md#your-own-formats) |
+| ODIN003 | A member's type, or one inside it, isn't supported | The message says what fits. A class or struct of yours: `[Json]`. `object` and `dynamic`: [one of four ways](from-system-text-json.md#members-of-type-object). Any other type: [a converter](usage.md#your-own-formats) |
 | ODIN004 | An attribute isn't supported yet | Remove it. The message names it |
 | ODIN005 | There are several constructors, or none that is public | Mark one with `[JsonConstructor]`, or add one without parameters |
 | ODIN006 | A constructor parameter has no member with its name and type | Rename the parameter or the property, or give both the same type |

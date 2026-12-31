@@ -13,7 +13,7 @@ internal static class Diagnostics
         "'{0}' can't have [Json]: {1}");
 
     public static readonly DiagnosticDescriptor UnsupportedMember = Error("ODIN003", "The member's type is not supported",
-        "The type '{1}' of '{0}' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].");
+        "The type '{1}' of '{0}' is not supported. {2}");
 
     public static readonly DiagnosticDescriptor UnsupportedAttribute = Error("ODIN004", "The attribute is not supported",
         "[{1}] on '{0}' is not supported yet");

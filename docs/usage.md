@@ -955,7 +955,7 @@ public partial class Message
 ```
 
 ```text
-error ODIN003: The type 'object?' of 'Message.Body' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].
+error ODIN003: The type 'object?' of 'Message.Body' is not supported. Use JsonAny in place of 'object' for any JSON value, or a base type with [JsonDerivedType] if you know the types.
 ```
 
 [Every message and what to do about it](reference.md#compiler-messages)

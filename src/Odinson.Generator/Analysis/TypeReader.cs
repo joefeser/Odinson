@@ -38,6 +38,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             { IsRefLikeType: true } => "it is a ref struct",
             { IsFileLocal: true } => "it is local to its file",
             _ when Outward(type).Any(static level => level.IsGenericType) => "it is generic, or inside a generic type",
+            _ when ValueClassifier.IsCollection(type) => "it is a collection",
             _ => null,
         };
         if (reason is not null)
@@ -155,7 +156,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             if (converters.Problem is { } problem)
                 Report(Diagnostics.UnusableConverter, found.Symbol, shown, problem.Converter, problem.Reason);
             else
-                Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString());
+                Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString(), UnsupportedTypeAdvice.For(classifier.Unsupported ?? found.Type, compilation.Assembly));
             return null;
         }
 
