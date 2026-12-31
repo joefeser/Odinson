@@ -36,6 +36,16 @@ internal static class Judge
             Assert.Equal(fits ? length : 0, written);
             Assert.Equal(0xAA, buffer[length]);
         }
+
+        // Sent in parts of every small size.
+        foreach (int size in (int[])[1, 2, 3, 5, 9, 20, 50, 200, 1000])
+        {
+            var stream = new MemoryStream();
+            using var output = new StreamOutput(stream, size);
+            JsonTarget.Write(value, output);
+            output.SendRest();
+            Assert.Equal(JsonTarget.ToBytes(value), stream.ToArray());
+        }
     }
 
     // Both ways, then cut off at every length and with every byte damaged.

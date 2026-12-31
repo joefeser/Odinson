@@ -61,7 +61,7 @@ A stream may begin with a byte order mark. No method closes the stream or comple
 | `string ToJson()` | Text |
 | `byte[] ToJsonUtf8Bytes()` | A new array of UTF-8 bytes |
 | `void WriteJson(IBufferWriter<byte> output)` | A buffer that grows, such as `ArrayBufferWriter<byte>` or a `PipeWriter` |
-| `void WriteJson(Stream output)` | A stream |
+| `void WriteJson(Stream output)` | A stream, a large document in parts of about 16 KB |
 | `bool TryWriteJson(Span<byte> destination, out int bytesWritten)` | Your own memory. `false` if it is too small |
 | `ValueTask WriteJsonAsync(Stream output, CancellationToken cancellationToken = default)` | A stream |
 | `ValueTask WriteJsonAsync(PipeWriter output, CancellationToken cancellationToken = default)` | A pipe, and flushes it |

@@ -3,11 +3,11 @@ using System.Buffers;
 namespace Odinson.Documents;
 
 // A growing buffer from the shared pool.
-internal sealed class PooledOutput : IBufferWriter<byte>, IDisposable
+internal class PooledOutput(int size = PooledOutput.InitialSize) : IBufferWriter<byte>, IDisposable
 {
-    private const int InitialSize = 1024;
+    protected const int InitialSize = 1024;
 
-    private byte[] _buffer = ArrayPool<byte>.Shared.Rent(InitialSize);
+    private byte[] _buffer = ArrayPool<byte>.Shared.Rent(size);
     private int _length;
 
     // Whether a part of the buffer was handed out and nobody has said yet how much of it was written.
@@ -17,10 +17,13 @@ internal sealed class PooledOutput : IBufferWriter<byte>, IDisposable
 
     public ReadOnlyMemory<byte> WrittenMemory => _buffer.AsMemory(0, _length);
 
-    // Starts again. The old content is cleared now, as Dispose only knows the new one.
+    protected int Free => _buffer.Length - _length;
+
+    // Starts again. The old content is cleared now, as Dispose only knows the new one. All of the buffer, as the start of a value
+    // that did not fit may stand after what was written.
     public void Reset()
     {
-        _buffer.AsSpan(0, _length).Clear();
+        _buffer.AsSpan().Clear();
         _length = 0;
     }
 
@@ -53,16 +56,21 @@ internal sealed class PooledOutput : IBufferWriter<byte>, IDisposable
             SharedBuffer.Return(buffer, used);
     }
 
-    private void Reserve(int size)
+    // Called when the buffer has less room than this.
+    protected virtual void MakeRoom(int size)
     {
-        _isHandedOut = true;
-        if (_buffer.Length - _length >= size)
-            return;
         byte[] larger = ArrayPool<byte>.Shared.Rent(Math.Max(checked(_length + size), (int)Math.Min(2L * _buffer.Length, Array.MaxLength)));
         Written.CopyTo(larger);
 
         // The whole buffer, as the start of a value that did not fit may stand after what was written.
         SharedBuffer.Return(_buffer, _buffer.Length);
         _buffer = larger;
+    }
+
+    private void Reserve(int size)
+    {
+        _isHandedOut = true;
+        if (Free < size)
+            MakeRoom(size);
     }
 }
