@@ -10,12 +10,15 @@ internal static class Literals
 {
     public static string Utf8(string text) => $"{SymbolDisplay.FormatLiteral(text, quote: true)}u8";
 
-    // The name in quotes with its colon, escaped as the writer escapes strings.
-    public static string Quote(string name)
+    // The name in quotes with its colon.
+    public static string Quote(string name) => $"\"{Escape(name)}\":";
+
+    // The text as the writer escapes strings.
+    public static string Escape(string text)
     {
-        var json = new StringBuilder("\"");
+        var json = new StringBuilder();
         Span<byte> escape = stackalloc byte[CharacterEscaper.MaxLength];
-        ReadOnlySpan<char> rest = name.AsSpan();
+        ReadOnlySpan<char> rest = text.AsSpan();
         while (!rest.IsEmpty)
         {
             if (CharacterEscaper.IsSafe(rest[0]))
@@ -31,6 +34,6 @@ internal static class Literals
             rest = rest.Slice(read);
         }
 
-        return json.Append("\":").ToString();
+        return json.ToString();
     }
 }

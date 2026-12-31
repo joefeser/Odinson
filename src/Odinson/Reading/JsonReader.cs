@@ -316,6 +316,15 @@ public ref partial struct JsonReader
         return raw;
     }
 
+    // The same for a member's name and its colon.
+    internal ReadOnlySpan<byte> ReadKeyText()
+    {
+        _valueStart = _position;
+        return ReadName();
+    }
+
+    internal bool IsAtString() => Peek() == '"';
+
     // The string just read is not one of its type's.
     internal void FailValue() => Fail(JsonError.InvalidValue, _valueStart);
 

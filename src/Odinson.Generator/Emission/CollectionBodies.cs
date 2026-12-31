@@ -34,7 +34,7 @@ internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, 
             case ValueKind.Dictionary:
                 code.Line($"var values = new {Generic}.Dictionary<{collection.Key!.TypeName}, {element}>();");
                 code.Open("for (bool more = reader.StartObject(); more; more = reader.NextMember())");
-                code.Line($"var key = {ValueReadEmitter.ReadKey(collection.Key)};");
+                code.Line($"var key = {reads.ReadKey(collection.Key)};");
                 code.Line($"values[key] = {value};");
                 code.Close();
                 code.Line();
@@ -77,6 +77,12 @@ internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, 
         {
             code.Line("writer.PutString(item.Key);");
             code.Line("writer.PutRaw(\":\"u8);");
+            return;
+        }
+
+        if (key.Kind == ValueKind.EnumKey)
+        {
+            writes.WritePresent(key, "item.Key");
             return;
         }
 

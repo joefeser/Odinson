@@ -10,4 +10,7 @@ internal sealed record ValueModel(ValueKind Kind, string TypeName, string Readab
 
     // The type whose Read and Write methods stand for the value.
     public string? Converter { get; init; }
+
+    // Of an enum that JSON holds by name.
+    public EnumModel? Names { get; init; }
 }

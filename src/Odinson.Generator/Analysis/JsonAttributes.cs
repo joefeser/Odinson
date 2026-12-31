@@ -13,7 +13,7 @@ internal sealed class JsonAttributes
     private static readonly HashSet<string> Supported =
     [
         "JsonPropertyName", "JsonIgnore", "JsonInclude", "JsonRequired", "JsonConstructor", "JsonPropertyOrder", "JsonUnmappedMemberHandling",
-        "JsonConverter",
+        "JsonConverter", "JsonStringEnumMemberName",
     ];
 
     private readonly Dictionary<string, AttributeData> _attributes = [];

@@ -13,14 +13,15 @@ internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol 
     // The value as the converter reads and writes it. Null if the converter can't be used.
     public ValueModel? Read(ITypeSymbol converter, ITypeSymbol type)
     {
+        if (IsForEnumNames(converter))
+            return ReadEnum(converter, type);
         if (Accepts(converter, type))
             return Create(converter, type);
 
         // A converter for a value type also serves the nullable one. It never sees null then.
         if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable && Accepts(converter, nullable.TypeArguments[0]))
         {
-            ValueModel value = Create(converter, nullable.TypeArguments[0]);
-            return new ValueModel(ValueKind.Nullable, SymbolNames.Of(type), $"Nullable{value.ReadableName}", CanBeNull: true) { Element = value };
+            return NullableOf(Create(converter, nullable.TypeArguments[0]), type);
         }
 
         string shown = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString();
@@ -29,6 +30,35 @@ internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol 
             : $"it needs accessible methods 'static {shown} Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, {shown} value)'");
         return null;
     }
+
+    private ValueModel? ReadEnum(ITypeSymbol converter, ITypeSymbol type)
+    {
+        ITypeSymbol value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;
+        if (value is not INamedTypeSymbol { TypeKind: TypeKind.Enum } named || !IsFor(converter, value))
+        {
+            Problem = (converter.Name, $"it is for another type than {type.ToDisplayString()}");
+            return null;
+        }
+
+        if (EnumReader.Read(named, out string? problem) is not { } names)
+        {
+            Problem = (converter.Name, problem!);
+            return null;
+        }
+
+        var model = new ValueModel(ValueKind.NamedEnum, SymbolNames.Of(value), value.Name, CanBeNull: false) { Names = names };
+        return Same(value, type) ? model : NullableOf(model, type);
+    }
+
+    private static ValueModel NullableOf(ValueModel value, ITypeSymbol type) =>
+        new(ValueKind.Nullable, SymbolNames.Of(type), $"Nullable{value.ReadableName}", CanBeNull: true) { Element = value };
+
+    // System.Text.Json's own one, which stands for Odinson's.
+    private static bool IsForEnumNames(ITypeSymbol converter) =>
+        converter.Name == "JsonStringEnumConverter" && converter.ContainingNamespace?.ToDisplayString() == WellKnownNames.AttributeNamespace;
+
+    // The one without a type argument is for every enum.
+    private static bool IsFor(ITypeSymbol converter, ITypeSymbol value) => converter is not INamedTypeSymbol { IsGenericType: true } generic || Same(generic.TypeArguments[0], value);
 
     private bool Accepts(ITypeSymbol converter, ITypeSymbol type) =>
         Methods(converter, "Read").Any(method => IsReader(method) && Same(method.ReturnType, type)) &&

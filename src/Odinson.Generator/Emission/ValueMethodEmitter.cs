@@ -2,15 +2,21 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator.Emission;
 
-// Writes the methods for collections and converters.
-internal sealed class ValueMethodEmitter(CodeWriter code, ValueMethods methods, IValueBodies collections, IValueBodies converters)
+// Writes the methods for collections, converters and enums by name.
+internal sealed class ValueMethodEmitter(CodeWriter code, ValueMethods methods, IValueBodies collections, IValueBodies converters, IValueBodies enums, IValueBodies enumKeys)
 {
     public void Emit()
     {
         for (int i = 0; i < methods.Count; i++)
         {
             (ValueModel value, string name) = methods[i];
-            IValueBodies bodies = value.Kind == ValueKind.Converted ? converters : collections;
+            IValueBodies bodies = value.Kind switch
+            {
+                ValueKind.Converted => converters,
+                ValueKind.NamedEnum => enums,
+                ValueKind.EnumKey => enumKeys,
+                _ => collections,
+            };
             code.Line();
             code.Open($"private static {value.TypeName} Read{name}(ref global::Odinson.JsonReader reader)");
             bodies.EmitRead(value);

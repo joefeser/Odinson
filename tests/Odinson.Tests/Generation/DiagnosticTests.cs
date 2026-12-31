@@ -5,6 +5,14 @@ namespace Odinson.Tests.Generation;
 public sealed class DiagnosticTests
 {
     // Never wrong code instead of a message: the message is the only thing that the generator gives.
+    [Fact]
+    public void HalfACharacterIsNoName()
+    {
+        const string Source = "[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\"a\\ud800\")] X } [Json] partial class A { public E B { get; set; } }";
+
+        Assert.StartsWith("ODIN012", Assert.Single(new Compiled(Source).Diagnostics), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("[Json] class A;", "ODIN001 'A' must be partial, so that Odinson can add its methods")]
     [InlineData("class O { [Json] partial class A; }", "ODIN001 'O' must be partial, so that Odinson can add its methods")]
@@ -31,7 +39,13 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
     [InlineData("[Json, JsonConverter(typeof(string))] partial class A;", "ODIN004 [JsonConverter] on 'A' is not supported yet")]
     [InlineData("class X : JsonConverterAttribute; [Json] partial class A { [X] public int B { get; set; } }", "ODIN004 [X] on 'B' is not supported yet")]
-    [InlineData("[Json] partial class A { [JsonConverter(typeof(JsonStringEnumConverter))] public DayOfWeek B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: it derives from System.Text.Json's JsonConverter, and Odinson calls static methods")]
+    [InlineData("[Json] partial class A { [JsonConverter(typeof(JsonStringEnumConverter))] public List<DayOfWeek>? B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: it is for another type than System.Collections.Generic.List<System.DayOfWeek>?")]
+    [InlineData("enum E { X } [Json] partial class A { [JsonConverter(typeof(JsonStringEnumConverter<E>))] public DayOfWeek B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: it is for another type than System.DayOfWeek")]
+    [InlineData("class V() : JsonStringEnumConverter(JsonNamingPolicy.CamelCase); [Json] partial class A { [JsonConverter(typeof(V))] public DayOfWeek B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it derives from System.Text.Json's JsonConverter, and Odinson calls static methods")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\" a\")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: ' a' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\"a \")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: 'a ' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\"\")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: '' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] [Flags] enum E { [JsonStringEnumMemberName(\"a,b\")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: 'a,b' can't be the name of 'X'")]
     [InlineData("[JsonConverter(typeof(string))] class C; [Json] partial class A { public List<C>? B { get; set; } }", "ODIN012 The converter 'String' of 'A.B' can't be used: it needs accessible methods 'static C Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, C value)'")]
     [InlineData("static class V { public static long Read(ref JsonReader r) => 0; public static void Write(ref JsonWriter w, int v) { } } [Json] partial class A { [JsonConverter(typeof(V))] public int B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it needs accessible methods 'static int Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, int value)'")]
     [InlineData("static class V { static int Read(ref JsonReader r) => 0; public static void Write(ref JsonWriter w, int v) { } } [Json] partial class A { [JsonConverter(typeof(V))] public int B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it needs accessible methods 'static int Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, int value)'")]

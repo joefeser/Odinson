@@ -28,7 +28,7 @@ internal static class TypeEmitter
         new ReadMethodEmitter(code, reads, type).Emit();
         code.Line();
         new WriteMethodEmitter(code, writes, type).Emit();
-        new ValueMethodEmitter(code, methods, new CollectionBodies(code, reads, writes), new ConverterBodies(code)).Emit();
+        new ValueMethodEmitter(code, methods, new CollectionBodies(code, reads, writes), new ConverterBodies(code), new EnumBodies(code, string.Empty), new EnumBodies(code, "Key")).Emit();
 
         for (int i = 0; i < type.Declarations.Count; i++)
             code.Close();

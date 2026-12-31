@@ -4,7 +4,7 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator.Emission;
 
-// The methods for collections and converters that one type needs. Each kind of value gets one pair, whatever number of
+// The methods for collections, converters and enums by name that one type needs. Each kind of value gets one pair, whatever number of
 // members have it.
 internal sealed class ValueMethods
 {

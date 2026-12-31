@@ -34,4 +34,6 @@ internal enum ValueKind
     Set,
     Dictionary,
     Converted,
+    NamedEnum,
+    EnumKey,
 }

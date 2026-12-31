@@ -16,8 +16,9 @@ internal sealed class ValueReadEmitter(ValueMethods methods)
     }
 
     // For a dictionary's key.
-    public static string ReadKey(ValueModel key) => key.Kind switch
+    public string ReadKey(ValueModel key) => key.Kind switch
     {
+        ValueKind.EnumKey => $"Read{methods.NameOf(key)}(ref reader)",
         ValueKind.String => "reader.ReadKey()",
         >= ValueKind.SByte and <= ValueKind.Int64 => $"({key.TypeName})reader.ReadSignedKey({key.TypeName}.MaxValue)",
         _ => $"({key.TypeName})reader.ReadUnsignedKey({key.TypeName}.MaxValue)",
@@ -37,7 +38,7 @@ internal sealed class ValueReadEmitter(ValueMethods methods)
         ValueKind.Enum => $"({value.TypeName}){ReadPresent(value.Element!)}",
         ValueKind.Nullable => ReadPresent(value.Element!),
         ValueKind.JsonType => $"{value.TypeName}.ReadJson(ref reader)",
-        ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary or ValueKind.Converted => $"Read{methods.NameOf(value)}(ref reader)",
+        ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary or ValueKind.Converted or ValueKind.NamedEnum => $"Read{methods.NameOf(value)}(ref reader)",
         ValueKind.Char or ValueKind.Guid or ValueKind.DateTime or ValueKind.DateTimeOffset or ValueKind.DateOnly or ValueKind.TimeOnly or
             ValueKind.TimeSpan or ValueKind.Bytes or ValueKind.Uri or ValueKind.Version => $"{Formats}.Read{value.Kind}(ref reader)",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value.Kind, null),

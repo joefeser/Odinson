@@ -88,11 +88,22 @@ internal sealed class ValueClassifier(ConverterReader converters)
 
     private ValueModel? CreateDictionary(INamedTypeSymbol type)
     {
-        ValueModel? key = Classify(type.TypeArguments[0]);
-        if (key is null || key.Kind is not (ValueKind.String or (>= ValueKind.SByte and <= ValueKind.UInt64)))
+        ValueModel? key = ClassifyKey(type.TypeArguments[0]);
+        if (key is null || key.Kind is not (ValueKind.EnumKey or ValueKind.String or (>= ValueKind.SByte and <= ValueKind.UInt64)))
             return null;
         return WithElement(ValueKind.Dictionary, type, type.TypeArguments[1]) is { } dictionary
             ? dictionary with { Key = key, ReadableName = $"DictionaryOf{key.ReadableName}To{dictionary.Element!.ReadableName}" }
+            : null;
+    }
+
+    // A key is a name, so an enum is one by its names whatever attribute it has.
+    private ValueModel? ClassifyKey(ITypeSymbol type)
+    {
+        ValueModel? value = Classify(type);
+        if (value is not { Kind: ValueKind.Enum or ValueKind.NamedEnum })
+            return value;
+        return EnumReader.Read((INamedTypeSymbol)type, out _) is { } names
+            ? new ValueModel(ValueKind.EnumKey, value.TypeName, $"{value.ReadableName}Key", CanBeNull: false) { Names = names }
             : null;
     }
 

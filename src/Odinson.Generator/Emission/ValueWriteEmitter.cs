@@ -45,7 +45,7 @@ internal sealed class ValueWriteEmitter(CodeWriter code, ValueMethods methods)
         ValueKind.String => $"writer.PutString({expression});",
         ValueKind.Enum => $"writer.{(value.Element!.Kind <= ValueKind.Int64 ? "PutSigned" : "PutUnsigned")}(({value.Element.TypeName}){expression});",
         ValueKind.JsonType => $"{expression}.WriteJson(ref writer);",
-        ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary or ValueKind.Converted => $"Write{methods.NameOf(value)}(ref writer, {expression});",
+        ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary or ValueKind.Converted or ValueKind.NamedEnum or ValueKind.EnumKey => $"Write{methods.NameOf(value)}(ref writer, {expression});",
         ValueKind.Char or ValueKind.Guid or ValueKind.DateTime or ValueKind.DateTimeOffset or ValueKind.DateOnly or ValueKind.TimeOnly or
             ValueKind.TimeSpan or ValueKind.Bytes => $"{Formats}.Put{value.Kind}(ref writer, {expression});",
         ValueKind.Uri => $"writer.PutString({expression}.OriginalString);",
