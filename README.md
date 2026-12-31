@@ -34,6 +34,8 @@ for exactly the types you marked, and you can step into every line of it.
 > **This is a first preview.** What is on this page works, unless it says that it is
 > coming. Names can still change.
 
+<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 48 ns with Odinson and 293 ns with System.Text.Json; reading an order with eight lines 4.1 and 9.6 microseconds; writing the order 2.0 and 3.2 microseconds. A complete WebAssembly program that reads and writes 30 record types is 809 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 374 and 2,018 KB when compiled for size, uncompressed. With Brotli 11 they are 144 and 336 KB, and 112 and 277 KB." width="820"></p>
+
 ## Less work, less time
 
 JSON arrives as UTF-8. Odinson reads the bytes where they are and puts the values
@@ -88,6 +90,10 @@ adds 80 KB and 34 KB.
   dates, GUIDs, enums, lists and a nested record, in a different selection and order for each
   type. If the types were alike, the compiler would merge their code and the numbers would
   look better than your program's.
+- **Compressed size:** with Brotli 11, 134 KB against 300 KB for 10 types compiled for speed
+  and 144 KB against 336 KB for 30, and 107 KB against 246 KB and 112 KB against 277 KB
+  compiled for size. System.Text.Json repeats much of its code for each type, which
+  compresses well.
 - Both versions of each program do the same work and print the same results.
 
 </details>
