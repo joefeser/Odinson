@@ -21,14 +21,16 @@ internal static class SafeText
         if (length >= Vector64<ushort>.Count)
             return CopyFours(ref source, ref target, length);
 
-        int i = 0;
-        while (i < length && CharacterEscaper.IsSafe(text[i]))
-        {
-            destination[i] = (byte)text[i];
-            i++;
-        }
-
-        return i;
+        if (length == 0 || !CharacterEscaper.IsSafe(text[0]))
+            return 0;
+        target = (byte)source;
+        if (length == 1 || !CharacterEscaper.IsSafe(text[1]))
+            return 1;
+        Unsafe.Add(ref target, 1) = (byte)Unsafe.Add(ref source, 1);
+        if (length == 2 || !CharacterEscaper.IsSafe(text[2]))
+            return 2;
+        Unsafe.Add(ref target, 2) = (byte)Unsafe.Add(ref source, 2);
+        return 3;
     }
 
     // Eight to fifteen characters: the first eight and the last eight, which may overlap.

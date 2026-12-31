@@ -20,8 +20,8 @@ public class StringEdgeTests
         [.. "é"u8], [.. "€"u8], [.. "😀"u8], [0x80], [0xA2], [0xC3], [0xDC], [0xE2, 0x82], [0xF0, 0x9F, 0x98], [0xC0, 0x80], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xFF],
     }.Select(Convert.ToHexString)];
 
-    // Different characters, because one at the wrong place would not show among equal ones. Each length is read in one of three
-    // ways: one by one, as two halves that may overlap, or sixteen at a time.
+    // Different characters, because one at the wrong place would not show among equal ones. Each length is read in one of four
+    // ways: up to three one by one, as two fours or two eights that may overlap, or sixteen at a time.
     [Fact]
     public void AStringOfEveryLengthKeepsEachCharacterAtItsPlace()
     {
