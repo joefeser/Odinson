@@ -11,7 +11,6 @@ namespace Odinson.Documents;
 public static class JsonSource
 {
     private const int LongestCharacter = 3;
-    private const int StreamBufferSize = 4096;
 
     /// <summary>Reads a document. Null gives the default of a class and is an error for a struct.</summary>
     public static T? Read<T>(ReadOnlySpan<byte> utf8Json)
@@ -68,7 +67,7 @@ public static class JsonSource
         where T : IJson<T>
     {
         ArgumentNullException.ThrowIfNull(utf8Json);
-        var buffer = new InputBuffer(StreamBufferSize);
+        var buffer = new WholeInput(utf8Json);
         try
         {
             int read;
@@ -79,7 +78,7 @@ public static class JsonSource
             }
             while (read > 0);
 
-            return Read<T>(WithoutByteOrderMark(buffer.Unread));
+            return Read<T>(WithoutByteOrderMark(buffer.Join()));
         }
         finally
         {
@@ -110,7 +109,7 @@ public static class JsonSource
     private static async ValueTask<T?> ReadToEndAsync<T>(Stream stream, CancellationToken cancellationToken)
         where T : IJson<T>
     {
-        var buffer = new InputBuffer(StreamBufferSize);
+        var buffer = new WholeInput(stream);
         try
         {
             int read;
@@ -121,7 +120,7 @@ public static class JsonSource
             }
             while (read > 0);
 
-            return Read<T>(WithoutByteOrderMark(buffer.Unread));
+            return Read<T>(WithoutByteOrderMark(buffer.Join()));
         }
         finally
         {

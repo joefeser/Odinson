@@ -195,7 +195,8 @@ A `[Json]` type can't have a converter itself: it has generated code already.
 Only waiting for bytes is asynchronous. Parsing is not, so each type has **one**
 generated reader.
 
-- **One value:** `FromJsonAsync` fills a pooled buffer to the end and parses once. The
+- **One value:** `FromJsonAsync` fills a buffer to the end and parses once. If the stream
+  knows its length, the buffer of a large document has exactly that size. The
   whole document is in memory, where System.Text.Json reads it in pieces. For one huge
   object, System.Text.Json needs less memory.
 - **Many values:** `FromJsonArrayAsync` holds one element at a time. A small scanner

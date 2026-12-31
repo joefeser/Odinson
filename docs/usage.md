@@ -172,8 +172,9 @@ Order { Id = 7, Customer = Ada }
 Order { Id = 8, Customer = Grace }
 ```
 
-`FromJsonAsync` holds the whole document in memory until it is read. For a document with
-very many values, use the next section.
+`FromJsonAsync` and `WriteJsonAsync` hold the whole document in memory. For a document with
+very many values, use the next section. The synchronous `WriteJson` sends a large document in
+parts of about 16 KB while it writes. After an error, some of them may have been sent already.
 
 ## Long arrays and JSON lines
 

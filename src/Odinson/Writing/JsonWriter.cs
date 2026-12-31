@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
+using Odinson.Documents;
 using Odinson.Formats;
 using Odinson.Writing;
 
@@ -42,6 +43,10 @@ public ref struct JsonWriter
 
     /// <summary>Writes to an output that grows.</summary>
     public JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
+
+    // Starts in the buffer, so that a small document needs no call through the interface. Belongs together with End(PooledOutput).
+    internal JsonWriter(PooledOutput output)
+        : this((IBufferWriter<byte>)output) => _buffer = output.GetSpan();
 
     // For a value inside a document that is written value by value.
     internal JsonWriter(IBufferWriter<byte> output, int depth)
@@ -344,6 +349,16 @@ public ref struct JsonWriter
         if (_error != JsonWriteError.None)
             JsonWriteErrors.Throw(_error, _other);
         HandOver();
+        _buffer = default;
+    }
+
+    // The same for an output that the writer started in.
+    internal void End(PooledOutput output)
+    {
+        if (_error != JsonWriteError.None)
+            JsonWriteErrors.Throw(_error, _other);
+        output.Advance(_position);
+        _position = 0;
         _buffer = default;
     }
 

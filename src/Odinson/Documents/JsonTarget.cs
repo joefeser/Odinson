@@ -32,9 +32,9 @@ public static class JsonTarget
         where T : IJson<T>
     {
         ArgumentNullException.ThrowIfNull(output);
-        using var buffer = new PooledOutput();
-        Write(value, buffer);
-        output.Write(buffer.Written);
+        using var buffer = new StreamOutput(output);
+        WriteAll(value, buffer);
+        buffer.SendRest();
     }
 
     /// <summary>Writes a document to a stream.</summary>
@@ -58,7 +58,7 @@ public static class JsonTarget
         where T : IJson<T>
     {
         using var buffer = new PooledOutput();
-        Write(value, buffer);
+        WriteAll(value, buffer);
         return Encoding.UTF8.GetString(buffer.Written);
     }
 
@@ -67,15 +67,23 @@ public static class JsonTarget
         where T : IJson<T>
     {
         using var buffer = new PooledOutput();
-        Write(value, buffer);
+        WriteAll(value, buffer);
         return buffer.Written.ToArray();
+    }
+
+    private static void WriteAll<T>(T value, PooledOutput output)
+        where T : IJson<T>
+    {
+        var writer = new JsonWriter(output);
+        value.WriteJson(ref writer);
+        writer.End(output);
     }
 
     private static async ValueTask WriteAllAsync<T>(T value, Stream output, CancellationToken cancellationToken)
         where T : IJson<T>
     {
         using var buffer = new PooledOutput();
-        Write(value, buffer);
+        WriteAll(value, buffer);
         await output.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
     }
 
