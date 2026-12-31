@@ -82,10 +82,10 @@ internal sealed class ElementInput(Stream stream) : IDisposable
 
     [DoesNotReturn]
     public void Fail(int peeked, long? index) =>
-        JsonErrors.Throw([], peeked < 0 ? JsonError.UnexpectedEnd : JsonError.UnexpectedByte, 0, null, new JsonOrigin(_line, _column, index));
+        JsonErrors.ThrowInside(new JsonOrigin(_line, _column, index), [], peeked < 0 ? JsonError.UnexpectedEnd : JsonError.UnexpectedByte, 0, null);
 
     [DoesNotReturn]
-    public void FailAfterValue() => JsonErrors.Throw([], JsonError.DataAfterValue, 0, null, new JsonOrigin(_line, _column, null));
+    public void FailAfterValue() => JsonErrors.ThrowInside(new JsonOrigin(_line, _column, null), [], JsonError.DataAfterValue, 0, null);
 
     private void SkipWhiteSpace()
     {

@@ -288,7 +288,7 @@ public ref struct JsonReader
         if (Peek() >= 0)
             Fail(JsonError.DataAfterValue);
         if (Failed)
-            JsonErrors.Throw(_json, _error, _errorPosition, _missing, origin);
+            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _missing);
     }
 
     /// <summary>Throws the first error if there was one.</summary>

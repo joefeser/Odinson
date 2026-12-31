@@ -10,17 +10,28 @@ internal static class JsonErrors
     private const byte LineFeed = (byte)'\n';
 
     [DoesNotReturn]
-    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, string? names, JsonOrigin origin = default)
+    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, string? names)
+    {
+        ReadOnlySpan<byte> before = json[..position];
+        throw Create(error, names, JsonPath.Find(before), before.Count(LineFeed), ColumnAfter(before));
+    }
+
+    // For a value that begins somewhere in a longer document. Apart, as most programs never read one.
+    [DoesNotReturn]
+    public static void ThrowInside(JsonOrigin origin, ReadOnlySpan<byte> json, JsonError error, int position, string? names)
     {
         ReadOnlySpan<byte> before = json[..position];
         string path = JsonPath.Find(before);
         if (origin.Index is { } index)
             path = $"$[{index.ToString(CultureInfo.InvariantCulture)}]{path[1..]}";
         int lines = before.Count(LineFeed);
-        long line = origin.Line + lines;
-        long column = position - before.LastIndexOf(LineFeed) - 1 + (lines == 0 ? origin.Column : 0);
-        throw new JsonException($"{Describe(error, names)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
+        throw Create(error, names, path, origin.Line + lines, ColumnAfter(before) + (lines == 0 ? origin.Column : 0));
     }
+
+    private static int ColumnAfter(ReadOnlySpan<byte> before) => before.Length - before.LastIndexOf(LineFeed) - 1;
+
+    private static JsonException Create(JsonError error, string? names, string path, long line, long column) =>
+        new($"{Describe(error, names)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
 
     private static string Describe(JsonError error, string? names) => error switch
     {
