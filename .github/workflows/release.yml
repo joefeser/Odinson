@@ -1,0 +1,105 @@
+name: Release
+
+# Publish a GitHub Release with a tag such as v1.2.3 or v1.2.3-preview.1 on main. The package gets its version from the tag.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          MAIN: origin/${{ github.event.repository.default_branch }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$ ]]; then
+            echo "$TAG is not a version tag." >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD "$MAIN" || { echo "$TAG is not on $MAIN." >&2; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Choose the SDK
+        run: |
+          printf '{"sdk":{"version":"10.0.100","rollForward":"latestFeature"}}\n' > global.json
+          dotnet --version | grep '^10\.0\.'
+
+      - name: Test
+        run: dotnet test tests/Odinson.Tests -c Release
+
+      - name: Pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet pack src/Odinson -c Release -o artifacts -p:Version="$VERSION"
+          test -f "artifacts/Odinson.$VERSION.nupkg"
+          test -f "artifacts/Odinson.$VERSION.snupkg"
+          dotnet run --project tests/PackageConsumer -p:OdinsonVersion="$VERSION"
+
+      - name: Keep the package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: package
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 90
+
+  # The only job that may ask NuGet for a key. It runs nothing from the repository.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nuget-release
+    permissions:
+      id-token: write
+    steps:
+      - name: Install .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Fetch the package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: package
+          path: artifacts
+
+      - name: Request a temporary NuGet key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # The symbols beside the package go with it.
+      - name: Publish
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          dotnet nuget push "artifacts/Odinson.$VERSION.nupkg" --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json --skip-duplicate

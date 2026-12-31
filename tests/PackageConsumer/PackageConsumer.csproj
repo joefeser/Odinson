@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An ordinary app that takes Odinson from its package. Not part of the solution, as the package must be there first:
+       dotnet pack src/Odinson -o artifacts -p:Version=1.2.3
+       dotnet run (or publish) -project tests/PackageConsumer -p:OdinsonVersion=1.2.3 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)../../artifacts</RestoreAdditionalProjectSources>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/packages</RestorePackagesPath>
+    <PublishTrimmed>true</PublishTrimmed>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Odinson" Version="[$(OdinsonVersion)]" />
+  </ItemGroup>
+</Project>

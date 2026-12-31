@@ -5,6 +5,7 @@
     <IsRoslynComponent>true</IsRoslynComponent>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <DebugType>embedded</DebugType>
     <!-- RS1041 asks for netstandard2.0, which only the compiler on .NET Framework needs. Odinson requires the .NET 10 SDK,
          and that one uses its own compiler on .NET, for msbuild.exe too. -->
     <NoWarn>$(NoWarn);RS1041;RS2008</NoWarn>

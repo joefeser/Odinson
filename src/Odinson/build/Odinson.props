@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup>
+    <!-- System.Text.Json.Serialization has a class JsonAttribute too. This makes [Json] mean Odinson's in every file. -->
+    <Using Include="Odinson.JsonAttribute" Alias="JsonAttribute" />
+  </ItemGroup>
+</Project>

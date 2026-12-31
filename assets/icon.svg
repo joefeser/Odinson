@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Odinson">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1026"/><stop offset="1" stop-color="#1d2b64"/></linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#ffb703"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#sky)"/>
+  <g transform="translate(-38.4 -5.6) scale(.64)">
+    <g fill="none" stroke="#8ecae6" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M104 48 C78 48 88 100 62 110 C88 120 78 172 104 172" transform="translate(18 -1)"/>
+      <path d="M216 48 C242 48 232 100 258 110 C232 120 242 172 216 172" transform="translate(-18 -1)"/>
+    </g>
+    <path d="M176 38 L118 122 L154 122 L140 182 L204 94 L166 94 Z" fill="url(#bolt)" transform="translate(-1 -1)"/>
+  </g>
+</svg>

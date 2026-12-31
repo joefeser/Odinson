@@ -2,8 +2,42 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>Odinson</PackageId>
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+    <Authors>Zion Sati</Authors>
+    <Description>Lightning-fast JSON for .NET. Put [Json] on a type and get the reader and writer you would have written by hand: generated C# without reflection, for any .NET 10 app, Native AOT and WebAssembly included.</Description>
+    <PackageTags>json;source-generator;serializer;parser;aot;trimming;utf8;performance</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/zion-sati/Odinson</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/zion-sati/Odinson</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Odinson.Tests" />
+    <ProjectReference Include="../Odinson.Generator/Odinson.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="build/Odinson.props" Pack="true" PackagePath="build;buildTransitive" />
+    <None Include="../../docs/package.md" Pack="true" PackagePath="README.md" />
+    <None Include="../../assets/icon.png" Pack="true" PackagePath="icon.png" />
   </ItemGroup>
+
+  <!-- The generator travels in the same package. -->
+  <Target Name="PackGenerator" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="../Odinson.Generator/Odinson.Generator.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="GeneratorPath" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="$(GeneratorPath)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>
