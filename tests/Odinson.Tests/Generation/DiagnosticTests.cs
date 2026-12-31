@@ -17,7 +17,7 @@ public sealed class DiagnosticTests
     [InlineData("[Json] class A;", "ODIN001 'A' must be partial, so that Odinson can add its methods")]
     [InlineData("class O { [Json] partial class A; }", "ODIN001 'O' must be partial, so that Odinson can add its methods")]
     [InlineData("[Json] static partial class A;", "ODIN002 'A' can't have [Json]: it is static")]
-    [InlineData("[Json] abstract partial class A;", "ODIN002 'A' can't have [Json]: it is abstract")]
+    [InlineData("[Json] abstract partial class A;", "ODIN002 'A' can't have [Json]: it is abstract and has no list of derived types")]
     [InlineData("[Json] ref partial struct A;", "ODIN002 'A' can't have [Json]: it is a ref struct")]
     [InlineData("[Json] file partial class A;", "ODIN002 'A' can't have [Json]: it is local to its file")]
     [InlineData("[Json] partial class A<T>;", "ODIN002 'A' can't have [Json]: it is generic, or inside a generic type")]
@@ -33,7 +33,8 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public List<string>? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
     [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public int[][]? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
     [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public Dictionary<int, string>? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
-    [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN004 [JsonPolymorphic] on 'A' is not supported yet")]
+    [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN015 The derived types of 'A' can't be used: it lists none with [JsonDerivedType]")]
+    [InlineData("[Json, JsonDerivedType(typeof(A), \"a\")] abstract partial class A;", "ODIN015 The derived types of 'A' can't be used: 'A' is abstract")]
     [InlineData("[Json] partial class A { public A(int a) { } public A(string b) { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
     [InlineData("[Json] partial class A { private A() { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
     [InlineData("[Json] partial class A { public A(int b) { } public int C { get; set; } }", "ODIN006 The parameter 'b' of the constructor of 'A' has no member of the same name and type")]
@@ -64,6 +65,16 @@ public sealed class DiagnosticTests
         Assert.Empty(compiled.Result.GeneratedSources);
         Assert.Equal("Sample.cs", compiled.Result.Diagnostics.Single().Location.GetLineSpan().Path);
     }
+
+    // The other type in the list is fine and gets its code.
+    [Theory]
+    [InlineData("[Json] partial class B; [Json, JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' doesn't derive from it")]
+    [InlineData("class B : A; [Json, JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' has no [Json]")]
+    [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\"), JsonDerivedType(typeof(B), 1)] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' is listed twice")]
+    [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\"), JsonDerivedType(typeof(A), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: two of them have the name 'b'")]
+    [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\\ud800\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of 'B' has half of a surrogate pair")]
+    [InlineData("[Json] partial class B : A { public int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'B' can't be used: its member 'K' has the name of the one that says the type")]
+    public void AnUnusableListOfDerivedTypesSaysWhy(string source, string message) => Assert.Equal([message], new Compiled(source).Diagnostics);
 
     [Fact]
     public void AnOldLanguageVersionSaysSo() =>

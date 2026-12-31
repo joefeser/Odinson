@@ -25,8 +25,14 @@ internal static class TypeEmitter
         code.Open($"{type.Declarations[type.Declarations.Count - 1]} : global::Odinson.IJson<{type.TypeName}>");
 
         new EntryMethodEmitter(code, type).Emit();
-        new ReadMethodEmitter(code, reads, type).Emit();
-        code.Line();
+        if (type.IsListed)
+            new ListedMethodEmitter(code, type).Emit();
+        if (!type.IsAbstract)
+        {
+            new ReadMethodEmitter(code, reads, type).Emit();
+            code.Line();
+        }
+
         new WriteMethodEmitter(code, writes, type).Emit();
         new ValueMethodEmitter(code, methods, new CollectionBodies(code, reads, writes), new ConverterBodies(code), new EnumBodies(code, string.Empty), new EnumBodies(code, "Key")).Emit();
 

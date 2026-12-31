@@ -35,20 +35,7 @@ internal static class EnumReader
 
     // White space around a name and commas in it would make it something else.
     private static bool CanBeName(string name, bool canCombine) =>
-        name.Length > 0 && !char.IsWhiteSpace(name[0]) && !char.IsWhiteSpace(name[name.Length - 1]) && !(canCombine && name.Contains(",")) && IsText(name);
-
-    private static bool IsText(string name)
-    {
-        for (int i = 0; i < name.Length; i++)
-        {
-            if (char.IsSurrogatePair(name, i))
-                i++;
-            else if (char.IsSurrogate(name[i]))
-                return false;
-        }
-
-        return true;
-    }
+        name.Length > 0 && !char.IsWhiteSpace(name[0]) && !char.IsWhiteSpace(name[name.Length - 1]) && !(canCombine && name.Contains(",")) && UnicodeText.IsWhole(name);
 
     private static ulong ToBits(object value) => value is ulong bits ? bits : unchecked((ulong)Convert.ToInt64(value));
 

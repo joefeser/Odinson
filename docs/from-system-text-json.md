@@ -78,10 +78,7 @@ True
   order of the names is known, so `HttpStatusCode` 300 is written as `Ambiguous` and not as
   `MultipleChoices`. Both are read. In your own enums the first one counts, in both libraries.
 - **Enum converters with settings**, such as a naming policy: use `[JsonStringEnumMemberName]`.
+- **`$type` may stand anywhere**, as with `AllowOutOfOrderMetadataProperties`. Other names that
+  begin with `$` are ordinary unknown members, not errors. Interfaces can't have a list of
+  derived types.
 - **Messages of exceptions** have other words. Path, line and position are the same.
-
-## What isn't there yet
-
-Polymorphism (`[JsonPolymorphic]`, `[JsonDerivedType]`). It is
-[planned](../README.md#coming). Until then a type that asks for it gets a compiler error, so you
-find out before you ship.

@@ -48,11 +48,13 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor UnusableExtraMembers = Error("ODIN014", "The member can't keep unknown members",
         "'{0}' can't keep the members that its type doesn't know: {1}");
+    public static readonly DiagnosticDescriptor UnusableDerivedTypes = Error("ODIN015", "The derived types can't be used",
+        "The derived types of '{0}' can't be used: {1}");
 
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
-        RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers,
+        RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

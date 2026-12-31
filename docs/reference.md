@@ -28,6 +28,7 @@ Attributes of `System.Text.Json.Serialization` that work:
 | `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` | Enum, property, field | [Enums by name](usage.md#enums-by-name) |
 | `[JsonStringEnumMemberName("name")]` | Name of an enum | Its name in JSON |
 | `[JsonNumberHandling(...)]` | Type, property, field | [Numbers in strings](usage.md#numbers-in-strings) |
+| `[JsonDerivedType(typeof(Card), "card")]`, `[JsonPolymorphic(...)]` | Class | [Derived types](usage.md#derived-types) that a value may be of |
 | `[JsonExtensionData]` | Property, field | [Keeps the members that the type doesn't have](usage.md#json-you-dont-know) |
 
 Any other attribute of that namespace is a compiler error, never ignored.
@@ -128,7 +129,7 @@ The other public methods of both types are for the generated code.
 | | It means | What to do |
 | --- | --- | --- |
 | ODIN001 | The type with `[Json]`, or one around it, isn't `partial` | Add `partial` to the type that the message names |
-| ODIN002 | The type can't have `[Json]`: it is static, abstract, generic, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
+| ODIN002 | The type can't have `[Json]`: it is static, generic, abstract without a list of derived types, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
 | ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else give the member [a converter](usage.md#your-own-formats) |
 | ODIN004 | An attribute isn't supported yet | Remove it. The message names it |
 | ODIN005 | There are several constructors, or none that is public | Mark one with `[JsonConstructor]`, or add one without parameters |
@@ -141,3 +142,4 @@ The other public methods of both types are for the generated code.
 | ODIN012 | The converter can't be used. The message says why | Give it [the two static methods](#in-a-converter), with exactly the type of the member |
 | ODIN013 | `[JsonNumberHandling]` is on a member that has no numbers | Remove it. On a type it is for all numbers in it |
 | ODIN014 | `[JsonExtensionData]` is on a member that can't be used for it. The message says why | Make it a `Dictionary<string, JsonValue>` with a getter and a setter |
+| ODIN015 | The list of derived types can't be used. The message says why | Each type in it derives from the class with the list, has `[Json]`, isn't abstract and has a name of its own |

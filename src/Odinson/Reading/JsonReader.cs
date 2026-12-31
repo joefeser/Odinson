@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.ComponentModel;
+using System.Text;
 using Odinson.Reading;
 
 namespace Odinson;
@@ -277,6 +278,25 @@ public ref partial struct JsonReader
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void FailUnknown() => Fail(JsonError.UnknownMember);
 
+    /// <summary>Stops at an object that says it is of a type that is not listed.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailKind(scoped ReadOnlySpan<byte> kind)
+    {
+        Peek();
+        _detail = Encoding.UTF8.GetString(kind);
+        Fail(JsonError.UnlistedKind);
+    }
+
+    /// <summary>Stops at an object that doesn't say which type it is, unless it has another error.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailNoKind()
+    {
+        Peek();
+        int start = _position;
+        Skip();
+        Fail(JsonError.MissingKind, start);
+    }
+
     /// <summary>Reads a string or null.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public string? ReadStringOrNull() => TryReadNull() ? null : ReadString();
@@ -339,6 +359,8 @@ public ref partial struct JsonReader
         Range range = ReadRange();
         return Failed ? default : _json[range];
     }
+
+    internal void FailSecondKind() => Fail(JsonError.SecondKind);
 
     // A name was not UTF-8. Its value comes next.
     internal void FailName() => Fail(JsonError.InvalidText);

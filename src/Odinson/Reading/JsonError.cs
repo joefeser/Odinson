@@ -16,6 +16,9 @@ internal enum JsonError
     InvalidValue,
     UnknownMember,
     MissingMembers,
+    UnlistedKind,
+    MissingKind,
+    SecondKind,
     ConverterReadWrong,
     ConverterFailed,
 }

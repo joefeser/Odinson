@@ -10,4 +10,5 @@ internal enum JsonWriteError
     ConverterWroteWrong,
     InvalidText,
     NoValue,
+    UnlistedKind,
 }

@@ -13,7 +13,7 @@ internal sealed class JsonAttributes
     private static readonly HashSet<string> Supported =
     [
         "JsonPropertyName", "JsonIgnore", "JsonInclude", "JsonRequired", "JsonConstructor", "JsonPropertyOrder", "JsonUnmappedMemberHandling",
-        "JsonConverter", "JsonStringEnumMemberName", "JsonNumberHandling", "JsonExtensionData",
+        "JsonConverter", "JsonStringEnumMemberName", "JsonNumberHandling", "JsonExtensionData", "JsonPolymorphic", "JsonDerivedType",
     ];
 
     private readonly Dictionary<string, AttributeData> _attributes = [];
@@ -26,6 +26,10 @@ internal sealed class JsonAttributes
                 _attributes[NameOf(type)] = attribute;
         }
     }
+
+    // For an attribute that may stand on a symbol more than once.
+    public static IEnumerable<AttributeData> All(ISymbol symbol, string name) =>
+        symbol.GetAttributes().Where(attribute => attribute.AttributeClass is { } type && IsInNamespace(type) && type.Name == name + Suffix);
 
     public IEnumerable<string> Unsupported => _attributes.Keys.Where(static name => !Supported.Contains(name)).OrderBy(static name => name, System.StringComparer.Ordinal);
 

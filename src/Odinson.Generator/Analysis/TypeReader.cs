@@ -31,7 +31,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         string? reason = type switch
         {
             { IsStatic: true } => "it is static",
-            { IsAbstract: true } => "it is abstract",
+            { IsAbstract: true } when !DerivedTypesReader.HasList(type) => "it is abstract and has no list of derived types",
             { IsRefLikeType: true } => "it is a ref struct",
             { IsFileLocal: true } => "it is local to its file",
             _ when Outward(type).Any(static level => level.IsGenericType) => "it is generic, or inside a generic type",
@@ -56,7 +56,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
     {
         var attributes = new JsonAttributes(type);
         IMethodSymbol? constructor = ConstructorSelector.Select(type);
-        if (constructor is null)
+        if (constructor is null && !type.IsAbstract)
             Report(Diagnostics.NoConstructor, type, type.Name);
 
         int policy = Naming(type);
@@ -88,7 +88,15 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             Report(Diagnostics.UnboundParameter, parameter, type.Name, parameter.Name);
         foreach (IGrouping<string, MemberModel> same in members.Select(static item => item.Member).GroupBy(static member => member.JsonName).Where(static group => group.Count() > 1))
             Report(Diagnostics.SameName, type, type.Name, same.Key);
+        foreach (string name in DerivedTypesReader.MemberNames(type).Where(name => members.Any(item => item.Member.JsonName == name)))
+            Report(Diagnostics.UnusableDerivedTypes, type, type.Name, $"its member '{name}' has the name of the one that says the type");
 
+        var derived = new DerivedTypesReader(type, attributes);
+        DerivedTypesModel? derivedTypes = derived.Read();
+        if (derived.Problem is { } trouble)
+            Report(Diagnostics.UnusableDerivedTypes, type, type.Name, trouble);
+
+        INamedTypeSymbol[] listedBases = [.. Bases(type).Where(static level => ValueClassifier.HasJsonAttribute(level) && DerivedTypesReader.IsListed(level))];
         return new TypeModel(SymbolNames.Of(type), $"{FileName(type)}.Json.g.cs", type.IsValueType)
         {
             Namespace = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat),
@@ -98,6 +106,11 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             RejectsUnknownMembers = attributes.Argument<int>("JsonUnmappedMemberHandling") == 1,
             ExtraMembers = extra.Member,
             UnreadNames = new EquatableArray<string>([.. unread]),
+            IsAbstract = type.IsAbstract,
+            DerivedTypes = derivedTypes,
+            IsListed = DerivedTypesReader.IsListed(type),
+            HidesListedWriting = listedBases.Length > 0,
+            HidesListedReading = listedBases.Any(static level => !level.IsAbstract),
             HidesBaseMethods = Bases(type).Any(ValueClassifier.HasJsonAttribute),
         };
     }

@@ -4,7 +4,7 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator.Emission;
 
-// Writes ReadJson. A type with a plain constructor is made first and then filled. Otherwise the values wait in variables
+// Writes ReadJson, or ReadJsonMembers for a listed type, whose ReadJson finds out first which type comes. A type with a plain constructor is made first and then filled. Otherwise the values wait in variables
 // until all are read, and flags tell which ones came.
 internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values, TypeModel type)
 {
@@ -21,8 +21,16 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
     public void Emit()
     {
         MemberModel[] members = [.. type.Members.Where(static member => member.Read != ReadMode.None)];
-        code.Line("/// <summary>Reads one value that is not null. After an error the result means nothing.</summary>");
-        code.Open($"public static {(type.HidesBaseMethods ? "new " : "")}{type.TypeName} ReadJson(ref global::Odinson.JsonReader reader)");
+        if (type.IsListed)
+        {
+            code.Open($"internal static {(type.HidesListedReading ? "new " : "")}{type.TypeName} ReadJsonMembers(ref global::Odinson.JsonReader reader, global::Odinson.Formats.JsonKind kind)");
+        }
+        else
+        {
+            code.Line("/// <summary>Reads one value that is not null. After an error the result means nothing.</summary>");
+            code.Open($"public static {(type.HidesBaseMethods ? "new " : "")}{type.TypeName} ReadJson(ref global::Odinson.JsonReader reader)");
+        }
+
         DeclareVariables(members);
         EmitLoop(members);
         EmitRequiredCheck(members);
@@ -53,7 +61,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
     private void EmitLoop(MemberModel[] members)
     {
         code.Open("for (bool more = reader.StartObject(); more; more = reader.NextMember())");
-        if (members.Length + _unread.Length == 0 && type.ExtraMembers is null)
+        if (members.Length + _unread.Length == 0 && type.ExtraMembers is null && !type.IsListed)
         {
             code.Line("reader.ReadName();");
         }
@@ -64,6 +72,11 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
                 EmitSwitch(members);
             foreach (string name in _unread)
                 EmitUnread(name);
+            if (type.IsListed)
+            {
+                code.Line("if (kind.Skip(ref reader, name))");
+                code.Line("    continue;");
+            }
         }
 
         code.Line();

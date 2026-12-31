@@ -20,7 +20,7 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
 [Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
 [JSON you don't know](#json-you-dont-know) ·
-[Nested types](#nested-types-and-base-classes) ·
+[Nested types](#nested-types-and-base-classes) · [Derived types](#derived-types) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
 
@@ -779,9 +779,52 @@ tests
 {"Doors":5,"Wheels":4}
 ```
 
-Generic types can't have `[Json]`, and a member is read and written as its declared type, not
-as a derived type that it may hold. More than 64 levels of nesting are an error, which is also
+Generic types can't have `[Json]`, and a member is read and written as its declared type, unless
+that type [lists its derived types](#derived-types). More than 64 levels of nesting are an error, which is also
 how an object ends that contains itself.
+
+## Derived types
+
+List the types that a value may be of on their base class. JSON then says which one it is:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Payment payment = Payment.FromJson("""{"Amount":9.5,"Last4":"4242","$type":"card"}""")!;
+Console.WriteLine(payment);
+
+payment = new Transfer(20, "NL01");
+Console.WriteLine(payment.ToJson());
+
+[Json]
+[JsonDerivedType(typeof(Card), "card")]
+[JsonDerivedType(typeof(Transfer), "transfer")]
+public abstract partial record Payment(decimal Amount);
+
+[Json]
+public partial record Card(decimal Amount, string Last4) : Payment(Amount);
+
+[Json]
+public partial record Transfer(decimal Amount, string Iban) : Payment(Amount);
+```
+
+```text
+Card { Amount = 9.5, Last4 = 4242 }
+{"$type":"transfer","Iban":"NL01","Amount":20}
+```
+
+- `$type` may stand anywhere in the object. It is written first, and reading is fastest if it
+  comes first.
+- The derived types need `[Json]` too. They are only written with `$type` where the declared
+  type is the one with the list: a `List<Payment>` has it, a `List<Card>` hasn't.
+- A name can also be a number: `[JsonDerivedType(typeof(Card), 1)]`. Without a name the type
+  is written, but never read.
+- A name that isn't in the list is an error, and so is writing an object of a type that isn't.
+- `[JsonPolymorphic]` changes that: `TypeDiscriminatorPropertyName` is another name for
+  `$type`, `IgnoreUnrecognizedTypeDiscriminators` reads an unknown name as the base type, and
+  `UnknownDerivedTypeHandling` writes an object that isn't listed as the base type or as the
+  nearest one that is.
 
 ## Errors
 

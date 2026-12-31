@@ -165,11 +165,6 @@ arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
 
 ## Coming
 
-In the next previews:
-
-- **Polymorphism:** list the derived types once. The type's name may stand anywhere in the
-  object, not only first.
-
 Missing something you can't live without?
 [Tell us in an issue](https://github.com/zion-sati/Odinson/issues). Now is the best
 time to shape it.

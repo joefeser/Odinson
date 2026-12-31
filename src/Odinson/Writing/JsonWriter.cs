@@ -442,6 +442,10 @@ public ref struct JsonWriter
         _position = 0;
     }
 
+    /// <summary>Stops at an object of a derived type that is not listed.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailKind() => Fail(JsonWriteError.UnlistedKind);
+
     // Without a buffer every further call stops at once.
     internal void Fail(JsonWriteError error)
     {

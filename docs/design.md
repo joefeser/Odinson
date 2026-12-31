@@ -3,9 +3,6 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-One part of this page is not built yet: polymorphism. Until then the generator reports
-a compile error for a type that asks for it.
-
 ## Parts and targets
 
 | Part | Target | Job |
@@ -111,12 +108,11 @@ is a depth over 64, which is also how a cycle ends. After an error, an
 
 ## Attributes
 
-First version: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclude`,
+These work: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclude`,
 `JsonRequired`, `JsonConstructor`, `JsonPropertyOrder`, `JsonNumberHandling`,
 `JsonUnmappedMemberHandling`, `JsonExtensionData` with `JsonValue`,
-`JsonStringEnumMemberName`, and `JsonConverter` for a static converter or
-`JsonStringEnumConverter`. Next: `JsonPolymorphic` and `JsonDerivedType`. Any other
-System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
+`JsonStringEnumMemberName`, `JsonPolymorphic` and `JsonDerivedType`, and `JsonConverter`
+for a static converter or `JsonStringEnumConverter`. Any other System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
 
 `JsonStringEnumConverter` stands for Odinson's own code: the generator puts the names,
 where each one ends, and the values into the program as constant data. Reading compares
@@ -129,6 +125,12 @@ so reading one costs a check of its form and one copy, and a program that never 
 none of its code. Wrong text in a string is found when the string is used, as in
 System.Text.Json. It is written like every other value, so white space goes and the same
 characters are escaped.
+
+A type with a list of derived types first looks for the member that says the type, on a copy
+of the reader. If it comes first, as it does in what Odinson and System.Text.Json write,
+that is one comparison. Then the listed type's own method reads the object from its start.
+The generator knows the whole list, so there is no table and no lookup by `Type`. A type
+that has no list and is in none has the same code as before.
 
 Naming is a setting of the type:
 `[Json(Naming = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,
