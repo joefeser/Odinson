@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Odinson.Reading;
 
@@ -47,11 +48,13 @@ internal static class StringScanner
         }
     }
 
-    // The next quote, backslash or control character, or the end. A tiny document never enters the loop over vectors.
+    // The next quote, backslash or control character, or the end. x86 finds the place in a vector with one instruction. ARM64
+    // needs several and a slow move to another register, so words are faster there: most strings are short. A tiny document
+    // never enters the loop over vectors.
     private static int FindStop(ReadOnlySpan<byte> json, int position, ref TextTraits traits) =>
-        json.Length - position >= Vector128<byte>.Count
+        Sse2.IsSupported && json.Length - position >= Vector128<byte>.Count
             ? FindStopByVectors(json, position, ref traits)
-            : FindStopNearEnd(json, position, isNonAscii: false, ref traits);
+            : FindStopByWords(json, position, isNonAscii: false, ref traits);
 
     private static int FindStopByVectors(ReadOnlySpan<byte> json, int position, ref TextTraits traits)
     {
@@ -74,11 +77,10 @@ internal static class StringScanner
         }
         while (json.Length - position >= Vector128<byte>.Count);
 
-        return FindStopNearEnd(json, position, all.ExtractMostSignificantBits() != 0, ref traits);
+        return FindStopByWords(json, position, all.ExtractMostSignificantBits() != 0, ref traits);
     }
 
-    // The same where fewer bytes are left than a vector has.
-    private static int FindStopNearEnd(ReadOnlySpan<byte> json, int position, bool isNonAscii, ref TextTraits traits)
+    private static int FindStopByWords(ReadOnlySpan<byte> json, int position, bool isNonAscii, ref TextTraits traits)
     {
         ulong high = isNonAscii ? HighBits : 0;
         while (json.Length - position >= sizeof(ulong))
