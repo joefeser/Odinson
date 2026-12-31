@@ -44,6 +44,12 @@ public ref struct JsonWriter
     // How deep the converter that writes now was called. Only one value belongs there.
     private int _floor;
 
+    // Only for what converters open: one bit for each level, whether it is an object.
+    private ulong _objects;
+
+    // Whether a converter has written a member's name and not yet its value.
+    private bool _isNamed;
+
     /// <summary>Writes to an output that grows.</summary>
     internal JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
 
@@ -62,25 +68,29 @@ public ref struct JsonWriter
     public void WriteStartObject() => WriteStart((byte)'{');
 
     /// <summary>Writes the end of an object.</summary>
-    public void WriteEndObject() => PutEnd((byte)'}');
+    public void WriteEndObject() => WriteEnd((byte)'}');
 
     /// <summary>Writes the start of an array.</summary>
     public void WriteStartArray() => WriteStart((byte)'[');
 
     /// <summary>Writes the end of an array.</summary>
-    public void WriteEndArray() => PutEnd((byte)']');
+    public void WriteEndArray() => WriteEnd((byte)']');
 
     /// <summary>Writes a member's name. Its value comes next.</summary>
     public void WritePropertyName(scoped ReadOnlySpan<char> name)
     {
+        if (_isNamed || !IsInObject)
+            Fail(WroteWrong());
         BeginValue();
         PutString(name);
         PutRaw(":"u8);
+        _isNamed = true;
     }
 
     /// <summary>Writes a string, or null.</summary>
     public void WriteString(string? value)
     {
+        ExpectValue();
         BeginValue();
         if (value is null)
             PutRaw("null"u8);
@@ -92,6 +102,7 @@ public ref struct JsonWriter
     /// <summary>Writes a string.</summary>
     public void WriteString(scoped ReadOnlySpan<char> value)
     {
+        ExpectValue();
         BeginValue();
         PutString(value);
         _isCommaDue = true;
@@ -100,6 +111,7 @@ public ref struct JsonWriter
     /// <summary>Writes a number.</summary>
     public void WriteNumber(long value)
     {
+        ExpectValue();
         BeginValue();
         PutSigned(value);
         _isCommaDue = true;
@@ -108,6 +120,7 @@ public ref struct JsonWriter
     /// <summary>Writes a number.</summary>
     public void WriteNumber(ulong value)
     {
+        ExpectValue();
         BeginValue();
         PutUnsigned(value);
         _isCommaDue = true;
@@ -116,6 +129,7 @@ public ref struct JsonWriter
     /// <summary>Writes a number. NaN and infinity are errors.</summary>
     public void WriteNumber(double value)
     {
+        ExpectValue();
         BeginValue();
         PutDouble(value);
         _isCommaDue = true;
@@ -124,6 +138,7 @@ public ref struct JsonWriter
     /// <summary>Writes a number. NaN and infinity are errors.</summary>
     public void WriteNumber(float value)
     {
+        ExpectValue();
         BeginValue();
         PutSingle(value);
         _isCommaDue = true;
@@ -132,6 +147,7 @@ public ref struct JsonWriter
     /// <summary>Writes a number.</summary>
     public void WriteNumber(decimal value)
     {
+        ExpectValue();
         BeginValue();
         PutDecimal(value);
         _isCommaDue = true;
@@ -140,6 +156,7 @@ public ref struct JsonWriter
     /// <summary>Writes true or false.</summary>
     public void WriteBoolean(bool value)
     {
+        ExpectValue();
         BeginValue();
         PutBoolean(value);
         _isCommaDue = true;
@@ -148,17 +165,17 @@ public ref struct JsonWriter
     /// <summary>Writes null.</summary>
     public void WriteNull()
     {
-        BeginValue();
-        PutRaw("null"u8);
-        _isCommaDue = true;
+        ExpectValue();
+        AddNull();
     }
 
     /// <summary>Writes a value of a type with [Json], or null.</summary>
     public void WriteValue<T>(T? value)
         where T : IJson<T>
     {
+        ExpectValue();
         if (value is null)
-            WriteNull();
+            AddNull();
         else
             value.WriteJson(ref this);
     }
@@ -179,6 +196,10 @@ public ref struct JsonWriter
         // A comma is due after a whole value only.
         if (_depth != _floor || !_isCommaDue)
             Fail(WroteWrong());
+
+        // The objects around the value are closed after an error too.
+        _depth = _floor;
+        _isNamed = false;
         _floor = call.Floor;
     }
 
@@ -220,7 +241,7 @@ public ref struct JsonWriter
     {
         if (_open.Contain(value))
         {
-            WriteNull();
+            AddNull();
             return false;
         }
 
@@ -424,8 +445,42 @@ public ref struct JsonWriter
     // values that contain each other would never end.
     private void WriteStart(byte open)
     {
+        ExpectValue();
         if (!PutStart(open) && ++_depth > MaxDepth)
             JsonWriteErrors.Throw(JsonWriteError.TooDeep);
+        ulong level = 1UL << (_depth - 1);
+        _objects = open == '{' ? _objects | level : _objects & ~level;
+    }
+
+    // A converter can only close what it opened.
+    private void WriteEnd(byte close)
+    {
+        if (_depth == _floor)
+        {
+            Fail(WroteWrong());
+            return;
+        }
+
+        if (_isNamed || IsInObject != (close == '}'))
+            Fail(WroteWrong());
+        PutEnd(close);
+    }
+
+    private readonly bool IsInObject => _depth > _floor && ((_objects >> (_depth - 1)) & 1) != 0;
+
+    // In an object a value needs a name.
+    private void ExpectValue()
+    {
+        if (!_isNamed && IsInObject)
+            Fail(WroteWrong());
+        _isNamed = false;
+    }
+
+    private void AddNull()
+    {
+        BeginValue();
+        PutRaw("null"u8);
+        _isCommaDue = true;
     }
 
     // A value that is JSON already.

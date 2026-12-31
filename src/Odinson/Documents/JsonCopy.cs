@@ -28,7 +28,8 @@ internal static class JsonCopy
         switch (reader.PeekValueKind())
         {
             case JsonValueKind.Object:
-                writer.WriteStartObject();
+                if (!writer.PutStart((byte)'{'))
+                    return;
                 for (bool more = reader.StartObject(); more; more = reader.NextMember())
                 {
                     writer.WriteUtf8(reader.ReadName());
@@ -36,13 +37,14 @@ internal static class JsonCopy
                     CopyValue(ref reader, ref writer);
                 }
 
-                writer.WriteEndObject();
+                writer.PutEnd((byte)'}');
                 break;
             case JsonValueKind.Array:
-                writer.WriteStartArray();
+                if (!writer.PutStart((byte)'['))
+                    return;
                 for (bool more = reader.StartArray(); more; more = reader.NextElement())
                     CopyValue(ref reader, ref writer);
-                writer.WriteEndArray();
+                writer.PutEnd((byte)']');
                 break;
             case JsonValueKind.String:
                 writer.WriteUtf8(reader.ReadText());
