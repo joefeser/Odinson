@@ -24,6 +24,11 @@ Attributes of `System.Text.Json.Serialization` that work:
 | `[JsonRequired]` | Property, field | An error if the document lacks it, like C#'s `required` |
 | `[JsonConstructor]` | Constructor | The one to call |
 | `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` | Type | A member that the type doesn't have is an error |
+| `[JsonConverter(typeof(MyConverter))]` | Type, property, field | [Your own format](usage.md#your-own-formats), with two static methods |
+| `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` | Enum, property, field | [Enums by name](usage.md#enums-by-name) |
+| `[JsonStringEnumMemberName("name")]` | Name of an enum | Its name in JSON |
+| `[JsonNumberHandling(...)]` | Type, property, field | [Numbers in strings](usage.md#numbers-in-strings) |
+| `[JsonExtensionData]` | Property, field | [Keeps the members that the type doesn't have](usage.md#json-you-dont-know) |
 
 Any other attribute of that namespace is a compiler error, never ignored.
 
@@ -66,6 +71,26 @@ System.Text.Json does it. The text is safe in HTML and any reader turns it back.
 
 `ReadJson` and `WriteJson(ref JsonWriter)` are what generated types call for each other. You
 don't need them.
+
+## JsonValue
+
+Any JSON value, with all the methods above and these:
+
+| | |
+| --- | --- |
+| `JsonValueKind Kind` | What it is. `Undefined` for `default(JsonValue)`, which holds nothing and can't be written |
+| `JsonValue this[string name]` | A property. Throws `KeyNotFoundException` if there is none |
+| `bool TryGetProperty(string name, out JsonValue value)` | The same without the exception. Of several with one name, the last |
+| `JsonValue this[int index]` | An item of an array |
+| `IEnumerable<JsonValue> Items` | All items of an array |
+| `IEnumerable<KeyValuePair<string, JsonValue>> Properties` | All properties of an object, in their order |
+| `GetString()`, `GetBoolean()`, `GetInt32()`, `GetInt64()`, `GetUInt64()`, `GetSingle()`, `GetDouble()`, `GetDecimal()` | The value. `GetString()` may return null |
+| `T? GetValue<T>()` | A value of a `[Json]` type |
+| `static JsonValue From(...)` | Makes one from a string, a `bool`, a number or a value of a `[Json]` type |
+| `string ToString()` | The text of a string, and the JSON of everything else as it stood in the document |
+
+If the value is of another kind, they throw a `JsonException`. Two values are equal if their
+JSON is the same to the last space.
 
 ## In a converter
 
@@ -115,3 +140,4 @@ The other public methods of both types are for the generated code.
 | ODIN011 | A `required` member has `[JsonIgnore]` | C# needs a value for it. Remove `required` or the attribute |
 | ODIN012 | The converter can't be used. The message says why | Give it [the two static methods](#in-a-converter), with exactly the type of the member |
 | ODIN013 | `[JsonNumberHandling]` is on a member that has no numbers | Remove it. On a type it is for all numbers in it |
+| ODIN014 | `[JsonExtensionData]` is on a member that can't be used for it. The message says why | Make it a `Dictionary<string, JsonValue>` with a getter and a setter |

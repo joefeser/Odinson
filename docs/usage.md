@@ -19,6 +19,7 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Null and missing members](#null-and-missing-members) ·
 [Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
 [Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
+[JSON you don't know](#json-you-dont-know) ·
 [Nested types](#nested-types-and-base-classes) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
@@ -690,6 +691,61 @@ public partial class Quote
 
 It reaches the numbers in a list, a set, an array or a dictionary's values, but not those in a
 list of lists. A nested type has its own.
+
+## JSON you don't know
+
+`JsonValue` holds any JSON value. Use it as a member, or read a whole document into it:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+JsonValue value = JsonValue.FromJson("""{"user":{"name":"Ada","tags":["a","b"]},"score":1.50}""");
+Console.WriteLine(value["user"]["name"].GetString());
+Console.WriteLine(value["score"].GetDecimal());
+foreach (JsonValue tag in value["user"]["tags"].Items)
+    Console.WriteLine(tag);
+if (!value.TryGetProperty("missing", out _))
+    Console.WriteLine("not there");
+
+Device device = Device.FromJson("""{"Name":"lamp","color":"red","level":{"max":5}}""")!;
+Console.WriteLine(device.Others!["level"]["max"].GetInt32());
+device.Others["on"] = JsonValue.From(true);
+Console.WriteLine(device.ToJson());
+
+[Json]
+public partial class Device
+{
+    public string Name { get; set; } = "";
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonValue>? Others { get; set; }
+}
+```
+
+```text
+Ada
+1.50
+a
+b
+not there
+5
+{"Name":"lamp","color":"red","level":{"max":5},"on":true}
+```
+
+- `Kind` says what it is. `Items` and `Properties` list what is inside.
+- The `Get` methods throw a `JsonException` if the value is something else.
+- `GetValue<Order>()` reads one of your own types from it, and `JsonValue.From(order)` does the
+  opposite.
+- It has all the methods that `[Json]` gives your types, so you can read a long stream of
+  unknown JSON lines too.
+
+A `JsonValue` is a copy of its own piece of the JSON, and what you take out of it is a part of
+that copy. A property is found by reading from the start, so keep the ones you need again. If you
+know what comes, use a `[Json]` type: it reads everything once and looks nothing up.
+
+With `[JsonExtensionData]` the members that your type doesn't know are kept, and written again
+after the others.
 
 ## Nested types and base classes
 

@@ -15,14 +15,21 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
         code.Line("    return;");
 
         int certain = System.Array.FindIndex(members, static member => member.Write == WriteMode.Always);
-        bool asks = members.Length > 1 && certain != 0;
+        int count = members.Length + (type.ExtraMembers is null ? 0 : 1);
+        bool asks = count > 1 && certain != 0;
         if (asks)
             code.Line("bool isFirst = true;");
         code.Line();
         for (int i = 0; i < members.Length; i++)
         {
             Comma comma = i == 0 ? Comma.Never : certain >= 0 && i > certain ? Comma.Always : Comma.Unknown;
-            EmitMember(members[i], $"kept{i}", comma, clearsFirst: asks && comma != Comma.Always && i != certain && i + 1 < members.Length);
+            EmitMember(members[i], $"kept{i}", comma, clearsFirst: asks && comma != Comma.Always && i != certain && i + 1 < count);
+        }
+
+        if (type.ExtraMembers is { } extra)
+        {
+            string isFirst = members.Length == 0 ? "true" : certain >= 0 ? "false" : "isFirst";
+            code.Line($"global::Odinson.Formats.JsonExtraMembers.Write(ref writer, this.{extra.ClrName}, isFirst: {isFirst});");
         }
 
         code.Line();

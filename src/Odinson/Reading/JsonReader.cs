@@ -32,10 +32,11 @@ public ref partial struct JsonReader
     public JsonReader(ReadOnlySpan<byte> utf8Json) => _json = utf8Json;
 
     // For a value inside a document that is read value by value.
-    internal JsonReader(ReadOnlySpan<byte> utf8Json, int depth)
+    internal JsonReader(ReadOnlySpan<byte> utf8Json, int depth, int position = 0)
     {
         _json = utf8Json;
         _depth = depth;
+        _position = position;
     }
 
     internal readonly JsonError Error => _error;
@@ -322,6 +323,25 @@ public ref partial struct JsonReader
         _valueStart = _position;
         return ReadName();
     }
+
+    // Where a value of any kind stands, without the white space around it. It is passed over.
+    internal Range ReadRange()
+    {
+        Peek();
+        int start = _position;
+        Skip();
+        return start.._position;
+    }
+
+    // The value as it stands in the document. Empty after an error.
+    internal ReadOnlySpan<byte> ReadRaw()
+    {
+        Range range = ReadRange();
+        return Failed ? default : _json[range];
+    }
+
+    // A name was not UTF-8. Its value comes next.
+    internal void FailName() => Fail(JsonError.InvalidText);
 
     internal bool IsAtString() => Peek() == '"';
 

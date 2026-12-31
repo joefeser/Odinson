@@ -61,6 +61,8 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
 
         int policy = Naming(type);
         var members = new List<(int Order, MemberModel Member)>();
+        var unread = new List<string>();
+        var extra = new ExtraMemberReader(attributes);
         var bound = new HashSet<IParameterSymbol>(SymbolEqualityComparer.Default);
         foreach (FoundMember found in new MemberFinder(compilation, type).Find())
         {
@@ -68,8 +70,18 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             IParameterSymbol? parameter = constructor?.Parameters.FirstOrDefault(parameter => IsFor(parameter, found));
             if (parameter is not null)
                 bound.Add(parameter);
-            if (CreateMember(type, attributes, found, parameter, policy) is { } member)
+            if (ExtraMemberReader.IsMarked(found))
+            {
+                if (extra.Read(found, isParameter: parameter is not null) is { } problem)
+                    Report(Diagnostics.UnusableExtraMembers, found.Symbol, $"{type.Name}.{found.Symbol.Name}", problem);
+                continue;
+            }
+
+            MemberModel? member = CreateMember(type, attributes, found, parameter, policy);
+            if (member is not null)
                 members.Add((found.Attributes.Argument<int>("JsonPropertyOrder"), member));
+            if (member is null or { Read: ReadMode.None })
+                unread.Add(NameOf(found, policy));
         }
 
         foreach (IParameterSymbol parameter in constructor?.Parameters.Where(parameter => !bound.Contains(parameter)) ?? [])
@@ -84,9 +96,14 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             Members = new EquatableArray<MemberModel>([.. members.OrderBy(static item => item.Order).Select(static item => item.Member)]),
             HasConstructorParameters = constructor is { Parameters.IsEmpty: false },
             RejectsUnknownMembers = attributes.Argument<int>("JsonUnmappedMemberHandling") == 1,
+            ExtraMembers = extra.Member,
+            UnreadNames = new EquatableArray<string>([.. unread]),
             HidesBaseMethods = Bases(type).Any(ValueClassifier.HasJsonAttribute),
         };
     }
+
+    private static string NameOf(FoundMember found, int policy) =>
+        found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(policy, found.Symbol.Name);
 
     private MemberModel? CreateMember(INamedTypeSymbol type, JsonAttributes typeAttributes, FoundMember found, IParameterSymbol? parameter, int policy)
     {
@@ -126,7 +143,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (read == ReadMode.None && condition != JsonIgnoreConditions.WhenReading && value.Kind is ValueKind.List or ValueKind.Set or ValueKind.Dictionary)
             Report(Diagnostics.NotFilled, found.Symbol, shown);
 
-        return new MemberModel(SymbolNames.Escape(found.Symbol.Name), found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(policy, found.Symbol.Name), value)
+        return new MemberModel(SymbolNames.Escape(found.Symbol.Name), NameOf(found, policy), value)
         {
             Read = read,
             Write = !found.CanWrite ? WriteMode.Never : JsonIgnoreConditions.ToWriteMode(condition, value.CanBeNull),

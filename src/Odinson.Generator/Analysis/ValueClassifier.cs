@@ -70,7 +70,7 @@ internal sealed class ValueClassifier(ConverterReader converters)
             return WithElement(ValueKind.Nullable, type, named.TypeArguments[0]) is { } nullable ? nullable with { CanBeNull = true } : null;
         if (new JsonAttributes(named).Argument<ITypeSymbol>("JsonConverter") is { } converter)
             return converters.Read(converter, type);
-        if (HasJsonAttribute(named))
+        if (HasJsonAttribute(named) || named.ToDisplayString() == WellKnownNames.Value)
             return Create(ValueKind.JsonType, type);
         if (named.TypeKind == TypeKind.Enum)
             return new JsonAttributes(named).Unsupported.Any() ? null : WithElement(ValueKind.Enum, type, named.EnumUnderlyingType!);

@@ -17,6 +17,18 @@ internal static class CharacterEscaper
     public static bool IsSafe(char character) =>
         character < 128 && ((character < 64 ? SafeFrom0 : SafeFrom64) >> (character & 63) & 1) != 0;
 
+    // The same for bytes. One outside ASCII never is.
+    public static bool AreSafe(ReadOnlySpan<byte> text)
+    {
+        foreach (byte character in text)
+        {
+            if (!IsSafe((char)character))
+                return false;
+        }
+
+        return true;
+    }
+
     // Writes what stands for the first character of text, or for the two of a surrogate pair. The result is how many
     // characters it stands for. The destination holds MaxLength bytes.
     public static int Escape(ReadOnlySpan<char> text, Span<byte> destination, out int length)

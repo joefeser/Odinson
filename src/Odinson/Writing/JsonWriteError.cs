@@ -8,4 +8,6 @@ internal enum JsonWriteError
     TooDeep,
     NotFinite,
     ConverterWroteWrong,
+    InvalidText,
+    NoValue,
 }

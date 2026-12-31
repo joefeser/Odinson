@@ -165,9 +165,8 @@ arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
 
 ## Coming
 
-In the next previews, about in this order:
+In the next previews:
 
-- **Free-form JSON:** a small `JsonValue` struct for when you don't know what is coming.
 - **Polymorphism:** list the derived types once. The type's name may stand anywhere in the
   object, not only first.
 

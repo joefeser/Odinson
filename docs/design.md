@@ -3,8 +3,8 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-Parts of this page are not built yet: `JsonValue` and polymorphism. Until then the
-generator reports a compile error for a type that asks for one of them.
+One part of this page is not built yet: polymorphism. Until then the generator reports
+a compile error for a type that asks for it.
 
 ## Parts and targets
 
@@ -123,6 +123,12 @@ where each one ends, and the values into the program as constant data. Reading c
 the name with those of the same length, and only what isn't found goes the long way:
 another case, white space, several names, a number. The spelling with escapes is worked
 out while building too.
+
+`JsonValue` is a struct around the value's own bytes. There is no table of what is inside,
+so reading one costs a check of its form and one copy, and a program that never uses it has
+none of its code. Wrong text in a string is found when the string is used, as in
+System.Text.Json. It is written like every other value, so white space goes and the same
+characters are escaped.
 
 Naming is a setting of the type:
 `[Json(Naming = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,

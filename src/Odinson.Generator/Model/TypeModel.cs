@@ -16,6 +16,12 @@ internal sealed record TypeModel(string TypeName, string FileName, bool IsValueT
 
     public bool RejectsUnknownMembers { get; init; }
 
+    // The dictionary that keeps unknown members.
+    public MemberModel? ExtraMembers { get; init; }
+
+    // The names of members that the type has but does not read. They are not unknown.
+    public EquatableArray<string> UnreadNames { get; init; }
+
     // Whether a base type is a [Json] type too, whose methods this one hides.
     public bool HidesBaseMethods { get; init; }
 }

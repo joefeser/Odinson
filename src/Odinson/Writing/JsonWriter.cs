@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Unicode;
 using Odinson.Writing;
 
 namespace Odinson;
@@ -366,6 +368,36 @@ public ref struct JsonWriter
             JsonWriteErrors.Throw(JsonWriteError.TooDeep);
     }
 
+    // A value that is JSON already.
+    internal void WriteRaw(scoped ReadOnlySpan<byte> json)
+    {
+        BeginValue();
+        PutRaw(json);
+        _isCommaDue = true;
+    }
+
+    // A string from its UTF-8, which may be wrong.
+    internal void WriteUtf8(scoped ReadOnlySpan<byte> text)
+    {
+        BeginValue();
+        if (CharacterEscaper.AreSafe(text))
+        {
+            PutByte((byte)'"');
+            PutRaw(text);
+            PutByte((byte)'"');
+        }
+        else if (Utf8.IsValid(text))
+        {
+            PutString(Encoding.UTF8.GetString(text));
+        }
+        else
+        {
+            Fail(JsonWriteError.InvalidText);
+        }
+
+        _isCommaDue = true;
+    }
+
     private void BeginValue()
     {
         if (!_isCommaDue)
@@ -411,7 +443,7 @@ public ref struct JsonWriter
     }
 
     // Without a buffer every further call stops at once.
-    private void Fail(JsonWriteError error)
+    internal void Fail(JsonWriteError error)
     {
         if (_error == JsonWriteError.None)
             _error = error;

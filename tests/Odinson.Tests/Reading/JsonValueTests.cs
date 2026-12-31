@@ -1,0 +1,243 @@
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using Odinson.Tests.Generation;
+
+namespace Odinson.Tests.Reading;
+
+// Free-form values. JsonElement says what is right.
+public sealed class JsonValueTests
+{
+    public static TheoryData<string> Values =>
+    [
+        " [1 , 2]", "[]", "{}", """{ "a" : { "b" : [ true , false , null ] } , "a" : 2 }""", "\"a\\u0041\\u00e9\u00E9<\"", "\"\"", "\"\\u0000\\\"\\\\\"", "\"\u007f\"", "\"\U0001F600\\ud83d\\ude00\"", "1.50E+2", "-0", "1e999",
+        "12345678901234567890", "true", "false", "null", "[[[]],[{}],{\"\":[]}]", "\n{\t\"x\\ny\"\r:\n1}\n",
+    ];
+
+    [Theory]
+    [MemberData(nameof(Values))]
+    public void AreReadAndWrittenAsInTheReference(string json) => Compare(json);
+
+    [Fact]
+    public void RandomOnesToo()
+    {
+        for (int seed = 0; seed < 300; seed++)
+            Compare(Encoding.UTF8.GetString(new RandomDocument(seed).Write()));
+    }
+
+    [Theory]
+    [MemberData(nameof(Values))]
+    public void CutOffOnesAreErrors(string json)
+    {
+        byte[] whole = Encoding.UTF8.GetBytes(json);
+        for (int length = 0; length < whole.Length; length++)
+        {
+            byte[] part = whole[..length];
+            Assert.Equal(IsJson(part), Succeeds(() => JsonValue.FromJson(part)));
+        }
+    }
+
+    [Fact]
+    public void AreAsDeepAsOtherDocuments()
+    {
+        string deepest = new string('[', 64) + new string(']', 64);
+        Assert.Equal(deepest, JsonValue.FromJson(deepest).ToJson());
+        Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson($"[{deepest}]"));
+
+        // The value fits by itself, but not where it is put.
+        var holder = new KeepsAll { Extra = new() { ["x"] = JsonValue.FromJson(deepest) } };
+        Assert.ThrowsAny<JsonException>(holder.ToJson);
+    }
+
+    [Fact]
+    public void PropertiesAreFoundByName()
+    {
+        JsonValue value = JsonValue.FromJson("""{"a":1,"b":{"c":[10,"x",{"d":null}]},"a":2,"\u00e9":3}""");
+
+        Assert.Equal(2, value["a"].GetInt32());
+        Assert.Equal(3, value["\u00E9"].GetInt32());
+        Assert.Equal("x", value["b"]["c"][1].GetString());
+        Assert.Equal(JsonValueKind.Null, value["b"]["c"][2]["d"].Kind);
+        Assert.True(value.TryGetProperty("b", out JsonValue found));
+        Assert.Equal("""{"c":[10,"x",{"d":null}]}""", found.ToJson());
+        Assert.False(value.TryGetProperty("A", out JsonValue absent));
+        Assert.Equal(JsonValueKind.Undefined, absent.Kind);
+        Assert.Throws<KeyNotFoundException>(() => value["A"]);
+        Assert.Throws<ArgumentNullException>(() => value.TryGetProperty(null!, out _));
+        Assert.Equal(["a", "b", "a", "\u00E9"], value.Properties.Select(static property => property.Key));
+    }
+
+    [Fact]
+    public void ItemsAreFoundByPlace()
+    {
+        JsonValue value = JsonValue.FromJson("[ 1 , [2] , 3 ]");
+
+        Assert.Equal(1, value[0].GetInt32());
+        Assert.Equal(3, value[2].GetInt32());
+        Assert.Equal(["1", "[2]", "3"], value.Items.Select(static item => item.ToString()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => value[3]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => value[-1]);
+        Assert.Empty(JsonValue.FromJson("[ ]").Items);
+        Assert.Empty(JsonValue.FromJson("{ }").Properties);
+    }
+
+    [Fact]
+    public void ScalarsAreReadAsTheirType()
+    {
+        Assert.Equal(-5, JsonValue.FromJson("-5").GetInt32());
+        Assert.Equal(long.MinValue, JsonValue.FromJson("-9223372036854775808").GetInt64());
+        Assert.Equal(ulong.MaxValue, JsonValue.FromJson("18446744073709551615").GetUInt64());
+        Assert.Equal(1.5f, JsonValue.FromJson("1.5").GetSingle());
+        Assert.Equal(1e300, JsonValue.FromJson("1e300").GetDouble());
+        Assert.Equal(2.50m, JsonValue.FromJson("2.50").GetDecimal());
+        Assert.True(JsonValue.FromJson("true").GetBoolean());
+        Assert.Null(JsonValue.FromJson("null").GetString());
+        Assert.Equal(7, JsonValue.FromJson("""{"X":7}""").GetValue<Point>().X);
+    }
+
+    [Fact]
+    public void TheWrongKindIsAnError()
+    {
+        JsonValue text = JsonValue.FromJson("\"1\"");
+        Assert.ThrowsAny<JsonException>(() => text.GetInt32());
+        Assert.ThrowsAny<JsonException>(() => text.GetBoolean());
+        Assert.ThrowsAny<JsonException>(() => text.Items);
+        Assert.ThrowsAny<JsonException>(() => text.Properties);
+        Assert.ThrowsAny<JsonException>(() => text["a"]);
+        Assert.ThrowsAny<JsonException>(() => text[0]);
+        Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("1").GetString());
+        Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("1.0").GetInt32());
+        Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("""{"\ud800":1}""").Properties.Count());
+    }
+
+    [Fact]
+    public void NoValueIsNotNull()
+    {
+        JsonValue none = default;
+
+        Assert.Equal(JsonValueKind.Undefined, none.Kind);
+        Assert.Equal("", none.ToString());
+        Assert.Throws<InvalidOperationException>(none.ToJson);
+        Assert.ThrowsAny<JsonException>(() => none.GetString());
+        Assert.ThrowsAny<JsonException>(() => none.Items);
+        Assert.NotEqual(none, JsonValue.FromJson("null"));
+    }
+
+    [Fact]
+    public void CanBeMadeFromValues()
+    {
+        Assert.Equal("\"a\\u003C\"", JsonValue.From("a<").ToJson());
+        Assert.Equal("null", JsonValue.From((string?)null).ToJson());
+        Assert.Equal("true", JsonValue.From(true).ToJson());
+        Assert.Equal("5", JsonValue.From(5).ToJson());
+        Assert.Equal("18446744073709551615", JsonValue.From(ulong.MaxValue).ToJson());
+        Assert.Equal("1.5", JsonValue.From(1.5).ToJson());
+        Assert.Equal("2.50", JsonValue.From(2.50m).ToJson());
+        Assert.Equal(7, JsonValue.From(new Point { X = 7 })["X"].GetInt32());
+        Assert.Equal("null", JsonValue.From<KeepsAll>(null).ToJson());
+        Assert.Throws<ArgumentException>(() => JsonValue.From(double.NaN));
+    }
+
+    [Fact]
+    public void AreEqualIfTheirTextIs()
+    {
+        JsonValue value = JsonValue.FromJson("""{"a":[1,2],"b":[1,2],"c":[1, 2]}""");
+
+        Assert.Equal(value["a"], value["b"]);
+        Assert.Equal(value["a"].GetHashCode(), value["b"].GetHashCode());
+        Assert.NotEqual(value["a"], value["c"]);
+        Assert.False(value.Equals("text"));
+    }
+
+    [Fact]
+    public void KeepNothingOfTheInput()
+    {
+        byte[] input = "{\"a\":1}"u8.ToArray();
+        JsonValue value = JsonValue.FromJson(input);
+        input.AsSpan().Clear();
+        Assert.Equal("""{"a":1}""", value.ToString());
+    }
+
+    // The type is written by hand, and so are these methods.
+    [Fact]
+    public void HasEveryMethodThatIsGenerated()
+    {
+        Assert.Equal(Methods(typeof(Point)), Methods(typeof(JsonValue)));
+        static string[] Methods(Type type) =>
+        [
+            .. type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(static method => method.Name.Contains("Json", StringComparison.Ordinal))
+                .Select(method => $"{method}{string.Concat(method.GetParameters().Select(static parameter => $" {parameter.Name}{parameter.HasDefaultValue}"))}".Replace(type.FullName!, "T", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    [Fact]
+    public async Task EveryWayInAndOutWorks()
+    {
+        const string Json = """{"a":[1,"\u00E9"]}""";
+        byte[] utf8 = Encoding.UTF8.GetBytes(Json);
+        var output = new MemoryStream();
+        await JsonValue.WriteJsonLinesAsync(output, JsonValue.FromJsonArrayAsync(new MemoryStream(Encoding.UTF8.GetBytes($"[{Json}, null, 5]"))));
+        Assert.Equal($"{Json}\nnull\n5\n", Encoding.UTF8.GetString(output.ToArray()));
+        Assert.Equal([Json, "null"], JsonValue.FromJsonArray(Encoding.UTF8.GetBytes($"[{Json},null]"))!.Select(static value => value.ToJson()));
+
+        Assert.Equal(Json, JsonValue.FromJson(new ReadOnlyMemory<byte>(utf8)).ToJson());
+        Assert.Equal(Json, JsonValue.FromJson(new System.Buffers.ReadOnlySequence<byte>(utf8)).ToJson());
+        Assert.Equal(Json, JsonValue.FromJson(new MemoryStream(utf8)).ToJson());
+        Assert.Equal(Json, (await JsonValue.FromJsonAsync(new MemoryStream(utf8))).ToJson());
+        Assert.Equal(utf8, JsonValue.FromJson(Json).ToJsonUtf8Bytes());
+    }
+
+    private static void Compare(string json)
+    {
+        using JsonDocument expected = JsonDocument.Parse(json);
+        JsonValue actual = JsonValue.FromJson(json);
+        Assert.Equal(JsonSerializer.Serialize(expected.RootElement), actual.ToJson());
+        CompareParts(expected.RootElement, actual);
+    }
+
+    private static void CompareParts(JsonElement expected, JsonValue actual)
+    {
+        Assert.Equal(expected.ValueKind, actual.Kind);
+        switch (expected.ValueKind)
+        {
+            case JsonValueKind.Object:
+                Assert.Equal(expected.EnumerateObject().Select(static property => property.Name), actual.Properties.Select(static property => property.Key));
+                foreach ((JsonProperty theirs, KeyValuePair<string, JsonValue> ours) in expected.EnumerateObject().Zip(actual.Properties))
+                {
+                    CompareParts(theirs.Value, ours.Value);
+                    Assert.Equal(JsonSerializer.Serialize(expected.GetProperty(theirs.Name)), actual[theirs.Name].ToJson());
+                }
+
+                break;
+            case JsonValueKind.Array:
+                Assert.Equal(expected.GetArrayLength(), actual.Items.Count());
+                foreach ((JsonElement theirs, JsonValue ours) in expected.EnumerateArray().Zip(actual.Items))
+                    CompareParts(theirs, ours);
+                break;
+            case JsonValueKind.String:
+                Assert.Equal(expected.GetString(), actual.GetString());
+                Assert.Equal(expected.ToString(), actual.ToString());
+                break;
+            default:
+                Assert.Equal(expected.GetRawText(), actual.ToString());
+                break;
+        }
+    }
+
+    private static bool IsJson(byte[] json) => Succeeds(() => JsonDocument.Parse(json).Dispose());
+
+    private static bool Succeeds(Action run)
+    {
+        try
+        {
+            run();
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+}

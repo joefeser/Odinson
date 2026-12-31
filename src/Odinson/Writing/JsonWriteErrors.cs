@@ -12,6 +12,8 @@ internal static class JsonWriteErrors
         JsonWriteError.BufferTooSmall => new ArgumentException("The JSON does not fit the buffer."),
         JsonWriteError.TooDeep => new JsonException("The object is nested more than 64 levels deep. It may refer to itself."),
         JsonWriteError.ConverterWroteWrong => new JsonException("The converter wrote too much or not enough."),
+        JsonWriteError.InvalidText => new JsonException("A JsonValue holds text that is not valid UTF-8 or half of a surrogate pair."),
+        JsonWriteError.NoValue => new InvalidOperationException("A JsonValue without a value can't be written."),
         JsonWriteError.NotFinite => new ArgumentException("JSON has no number for NaN or infinity."),
         _ => new ArgumentOutOfRangeException(nameof(error), error, null),
     });
