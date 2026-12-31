@@ -54,6 +54,13 @@ jobs:
       - name: Test
         run: dotnet test tests/Odinson.Tests -c Release --no-build
 
+      # They compare on .NET 11, which SDK 10 can't build for.
+      - name: Build the benchmarks
+        if: matrix.sdk == '11.0'
+        run: |
+          dotnet build benchmarks/Odinson.Benchmarks -c Release
+          dotnet build benchmarks/Odinson.NativeBenchmarks -c Release
+
       - name: Use the package in an app
         run: |
           dotnet pack src/Odinson -c Release -o artifacts -p:Version=0.0.0-ci

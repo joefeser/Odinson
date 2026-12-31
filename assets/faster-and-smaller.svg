@@ -1,6 +1,6 @@
-<svg role="img" aria-labelledby="chart-title chart-description" xmlns="http://www.w3.org/2000/svg" width="960" height="790" viewBox="0 0 960 790">
-  <title id="chart-title">Odinson against System.Text.Json: up to six times faster, in a fifth of the size</title>
-  <desc id="chart-description">Times with Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 48 ns with Odinson and 293 ns with System.Text.Json; reading an order with eight lines 4.1 and 9.6 microseconds; writing the order 2.0 and 3.2 microseconds. A complete WebAssembly program that reads and writes 30 record types is 809 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 374 and 2,018 KB when compiled for size, uncompressed. With Brotli 11 they are 144 and 336 KB, and 112 and 277 KB.</desc>
+<svg role="img" aria-labelledby="chart-title chart-description" xmlns="http://www.w3.org/2000/svg" width="960" height="882" viewBox="0 0 960 882">
+  <title id="chart-title">Odinson against System.Text.Json: up to 5.7 times faster, in a fifth of the size</title>
+  <desc id="chart-description">Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 49 ns with Odinson and 283 ns with System.Text.Json; reading an order with eight lines 3.2 and 9.4 microseconds; writing the order 1.5 and 3.1 microseconds; reading a large object 92 and 207 microseconds. A complete WebAssembly program that reads and writes 30 record types is 812 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 376 and 2,018 KB when compiled for size, uncompressed.</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1026"/><stop offset="1" stop-color="#17224f"/></linearGradient>
     <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#ffc93c"/></linearGradient>
@@ -14,57 +14,66 @@
       .gain { fill: #f8fafc; font-size: 26px; font-weight: 820; text-anchor: end; }
     </style>
   </defs>
-  <rect width="960" height="790" rx="22" fill="url(#sky)"/>
+  <rect width="960" height="882" rx="22" fill="url(#sky)"/>
   <text x="60" y="44" class="muted" font-size="15">ODINSON  /  AGAINST SYSTEM.TEXT.JSON WITH ITS SOURCE GENERATOR  /  LOWER IS BETTER</text>
-  <text x="60" y="98" fill="#ffc93c" font-size="44" font-weight="820">Up to 6× faster</text>
+  <text x="60" y="98" fill="#ffc93c" font-size="44" font-weight="820">Up to 5.7× faster</text>
   <text x="60" y="138" fill="#f8fafc" font-size="28" font-weight="760">in a fifth of the size</text>
   <text x="60" y="190" class="section">TIME, NATIVE AOT</text>
   <text x="60" y="222" class="label">Read a tiny event</text>
   <text x="60" y="251" class="name">Odinson</text>
-  <path d="M210 236h81.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-81.2z" fill="url(#bolt)"/>
-  <text x="305.2" y="251.5" class="value">48 ns</text>
+  <path d="M210 236h86.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-86.0z" fill="url(#bolt)"/>
+  <text x="310.0" y="251.5" class="value">49 ns</text>
   <text x="60" y="277" class="name">System.Text.Json</text>
   <path d="M210 262h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="277.5" class="value">293 ns</text>
-  <text x="900" y="258" class="gain">6.1×</text>
+  <text x="740.0" y="277.5" class="value">283 ns</text>
+  <text x="900" y="258" class="gain">5.7×</text>
   <text x="900" y="278" class="name" text-anchor="end">faster</text>
   <text x="60" y="314" class="label">Read an order with eight lines</text>
   <text x="60" y="343" class="name">Odinson</text>
-  <path d="M210 328h218.1a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-218.1z" fill="url(#bolt)"/>
-  <text x="442.1" y="343.5" class="value">4.1 µs</text>
+  <path d="M210 328h173.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-173.0z" fill="url(#bolt)"/>
+  <text x="397.0" y="343.5" class="value">3.2 µs</text>
   <text x="60" y="369" class="name">System.Text.Json</text>
   <path d="M210 354h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="369.5" class="value">9.6 µs</text>
-  <text x="900" y="350" class="gain">2.3×</text>
+  <text x="740.0" y="369.5" class="value">9.4 µs</text>
+  <text x="900" y="350" class="gain">2.9×</text>
   <text x="900" y="370" class="name" text-anchor="end">faster</text>
   <text x="60" y="406" class="label">Write the order</text>
   <text x="60" y="435" class="name">Odinson</text>
-  <path d="M210 420h321.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-321.0z" fill="url(#bolt)"/>
-  <text x="545.0" y="435.5" class="value">2.0 µs</text>
+  <path d="M210 420h247.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-247.6z" fill="url(#bolt)"/>
+  <text x="471.6" y="435.5" class="value">1.5 µs</text>
   <text x="60" y="461" class="name">System.Text.Json</text>
   <path d="M210 446h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="461.5" class="value">3.2 µs</text>
-  <text x="900" y="442" class="gain">1.6×</text>
+  <text x="740.0" y="461.5" class="value">3.1 µs</text>
+  <text x="900" y="442" class="gain">2.1×</text>
   <text x="900" y="462" class="name" text-anchor="end">faster</text>
-  <text x="60" y="512" class="section">SIZE OF A COMPLETE WEBASSEMBLY PROGRAM</text>
-  <text x="60" y="544" class="label">30 record types, compiled for speed</text>
-  <text x="60" y="573" class="name">Odinson</text>
-  <path d="M210 558h92.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-92.2z" fill="url(#bolt)"/>
-  <text x="316.2" y="573.5" class="value">809 KB</text>
-  <text x="60" y="599" class="name">System.Text.Json</text>
-  <path d="M210 584h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="599.5" class="value">4,371 KB</text>
-  <text x="900" y="580" class="gain">5.4×</text>
-  <text x="900" y="600" class="name" text-anchor="end">smaller</text>
-  <text x="60" y="636" class="label">30 record types, compiled for size</text>
+  <text x="60" y="498" class="label">Read a large object, 79 properties in 31 KB</text>
+  <text x="60" y="527" class="name">Odinson</text>
+  <path d="M210 512h227.1a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-227.1z" fill="url(#bolt)"/>
+  <text x="451.1" y="527.5" class="value">92 µs</text>
+  <text x="60" y="553" class="name">System.Text.Json</text>
+  <path d="M210 538h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
+  <text x="740.0" y="553.5" class="value">207 µs</text>
+  <text x="900" y="534" class="gain">2.2×</text>
+  <text x="900" y="554" class="name" text-anchor="end">faster</text>
+  <text x="60" y="604" class="section">SIZE OF A COMPLETE WEBASSEMBLY PROGRAM</text>
+  <text x="60" y="636" class="label">30 record types, compiled for speed</text>
   <text x="60" y="665" class="name">Odinson</text>
-  <path d="M210 650h92.4a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-92.4z" fill="url(#bolt)"/>
-  <text x="316.4" y="665.5" class="value">374 KB</text>
+  <path d="M210 650h92.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-92.6z" fill="url(#bolt)"/>
+  <text x="316.6" y="665.5" class="value">812 KB</text>
   <text x="60" y="691" class="name">System.Text.Json</text>
   <path d="M210 676h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="691.5" class="value">2,018 KB</text>
+  <text x="740.0" y="691.5" class="value">4,371 KB</text>
   <text x="900" y="672" class="gain">5.4×</text>
   <text x="900" y="692" class="name" text-anchor="end">smaller</text>
-  <text x="60" y="744" class="muted" font-size="12.5">Time: Intel Core i7-7820HQ, .NET 10 Native AOT, from UTF-8 to the object and back into a buffer that is used again.</text>
-  <text x="60" y="762" class="muted" font-size="12.5">Size: uncompressed. With Brotli 11, 144 KB against 336 KB compiled for speed and 112 KB against 277 KB compiled for size.</text>
+  <text x="60" y="728" class="label">30 record types, compiled for size</text>
+  <text x="60" y="757" class="name">Odinson</text>
+  <path d="M210 742h92.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-92.9z" fill="url(#bolt)"/>
+  <text x="316.9" y="757.5" class="value">376 KB</text>
+  <text x="60" y="783" class="name">System.Text.Json</text>
+  <path d="M210 768h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
+  <text x="740.0" y="783.5" class="value">2,018 KB</text>
+  <text x="900" y="764" class="gain">5.4×</text>
+  <text x="900" y="784" class="name" text-anchor="end">smaller</text>
+  <text x="60" y="836" class="muted" font-size="12.5">Time: Intel Core i7-7820HQ, .NET 11 Native AOT, from UTF-8 to the object and back into a buffer that is used again.</text>
+  <text x="60" y="854" class="muted" font-size="12.5">Size: uncompressed. With Brotli 11, 145 KB against 336 KB compiled for speed and 113 KB against 277 KB compiled for size.</text>
 </svg>

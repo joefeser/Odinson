@@ -16,13 +16,12 @@ count() { # operation times
   awk -F, '$1 ~ /^[0-9]+$/ { sum += $1 } END { print sum }' "$work/result"
 }
 
-for size in Event:200000 Order:5000 Catalog:5; do
-  for direction in Read Write; do
-    for library in SystemTextJson Odinson; do
-      name="$direction${size%%:*}$library" times="${size##*:}"
-      few=$(count "$name" "$times")
-      many=$(count "$name" $((times * 4)))
-      printf '%-28s %12d instructions   %s\n' "$name" $(((many - few) / (times * 3 * rounds))) "$(cut -d' ' -f2- "$work/printed")"
-    done
+for operation in ReadEvent:200000 WriteEvent:200000 ReadOrder:5000 WriteOrder:5000 \
+    ReadAccount:200 ReadAccountInOtherOrder:200 WriteAccount:200 ReadCatalog:5 WriteCatalog:5; do
+  for library in SystemTextJson Odinson; do
+    name="${operation%%:*}$library" times="${operation##*:}"
+    few=$(count "$name" "$times")
+    many=$(count "$name" $((times * 4)))
+    printf '%-38s %12d instructions   %s\n' "$name" $(((many - few) / (times * 3 * rounds))) "$(cut -d' ' -f2- "$work/printed")"
   done
 done

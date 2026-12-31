@@ -32,7 +32,44 @@ public class ScalarReadingTests
         Reference.AssertSame(json, static (ref JsonReader reader) => reader.ReadUnsigned(ulong.MaxValue));
         Reference.AssertSame(json, static (ref JsonReader reader) => reader.ReadDouble());
         Reference.AssertSame(json, static (ref JsonReader reader) => reader.ReadSingle());
-        Reference.AssertSame(json, static (ref JsonReader reader) => reader.ReadDecimal());
+        Reference.AssertSameDecimal(json);
+    }
+
+    // The lengths around the longest that the short way takes, and points at every place.
+    [Fact]
+    public void ARandomNumberIsReadAsTheReferenceReadsIt()
+    {
+        var random = new Random(2);
+        for (int i = 0; i < 20_000; i++)
+        {
+            string digits = string.Concat(Enumerable.Range(0, random.Next(1, 24)).Select(_ => (char)('0' + random.Next(10))));
+            int point = random.Next(1, digits.Length + 1);
+            string whole = digits[..point].TrimStart('0');
+            string text = $"{(random.Next(2) == 0 ? "-" : "")}{(whole.Length == 0 ? "0" : whole)}{(point < digits.Length ? "." : "")}{digits[point..]}";
+            byte[] json = Encoding.UTF8.GetBytes(text);
+            Reference.AssertSameDecimal(json);
+            Reference.AssertSame(json, static (ref JsonReader reader) => reader.ReadDouble());
+        }
+    }
+
+    // One bit more than a double has: the short way would round the integer first and then the quotient.
+    [Theory]
+    [InlineData("9007199254740991")]
+    [InlineData("9007199254740992")]
+    [InlineData("9007199254740993")]
+    [InlineData("9007199254740.993")]
+    [InlineData("-0.9007199254740993")]
+    [InlineData("0.00000000000000001")]
+    [InlineData("-0.0")]
+    [InlineData("0.00")]
+    [InlineData("-0")]
+    [InlineData("-0.000000000000000")]
+    [InlineData("0.0000000000000000")]
+    public void ANumberAtTheLimitIsReadAsTheReferenceReadsIt(string text)
+    {
+        byte[] json = Encoding.UTF8.GetBytes(text);
+        Reference.AssertSame(json, static (ref JsonReader reader) => reader.ReadDouble());
+        Reference.AssertSameDecimal(json);
     }
 
     [Theory]

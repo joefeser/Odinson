@@ -35,27 +35,29 @@ for exactly the types you marked, and you can step into every line of it.
 [API and compiler messages](docs/reference.md) ·
 [Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
 
-> **This is a first preview.** What is on this page works, unless it says that it is
+> **This is a preview.** What is on this page works, unless it says that it is
 > coming. Names can still change.
 
-<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 48 ns with Odinson and 293 ns with System.Text.Json; reading an order with eight lines 4.1 and 9.6 microseconds; writing the order 2.0 and 3.2 microseconds. A complete WebAssembly program that reads and writes 30 record types is 809 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 374 and 2,018 KB when compiled for size, uncompressed. With Brotli 11 they are 144 and 336 KB, and 112 and 277 KB." width="820"></p>
+<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 49 ns with Odinson and 283 ns with System.Text.Json; reading an order with eight lines 3.2 and 9.4 microseconds; writing the order 1.5 and 3.1 microseconds; reading a large object 92 and 207 microseconds. A complete WebAssembly program that reads and writes 30 record types is 812 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 376 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
 ## Less work, less time
 
 JSON arrives as UTF-8. Odinson reads the bytes where they are and puts the values
 straight into your object, with no converters, metadata or lookups in between.
 
-Against System.Text.Json (STJ) with its source generator, Odinson is 1.5 to 6.1 times faster
-with Native AOT, on an Apple M1 and an Intel i7-7820HQ:
+Against System.Text.Json (STJ) with its source generator, Odinson is 1.7 to 5.7 times faster
+with Native AOT on .NET 11, on an Apple M1 and an Intel i7-7820HQ:
 
 | | Apple M1: STJ | Odinson | Faster | Intel i7: STJ | Odinson | Faster |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Read a tiny event | 157 ns | **37 ns** | 4.2× | 293 ns | **48 ns** | 6.1× |
-| Write it | 33 ns | **14 ns** | 2.4× | 63 ns | **23 ns** | 2.8× |
-| Read an order with eight lines | 4.9 µs | **2.3 µs** | 2.1× | 9.6 µs | **4.1 µs** | 2.3× |
-| Write it | 1.6 µs | **1.0 µs** | 1.6× | 3.2 µs | **2.0 µs** | 1.6× |
-| Read a thousand orders | 5.5 ms | **2.6 ms** | 2.1× | 10.4 ms | **4.4 ms** | 2.4× |
-| Write them | 1.5 ms | **1.0 ms** | 1.5× | 3.2 ms | **2.1 ms** | 1.5× |
+| Read a tiny event | 139 ns | **37 ns** | 3.8× | 283 ns | **49 ns** | 5.7× |
+| Write it | 32 ns | **13 ns** | 2.5× | 63 ns | **22 ns** | 2.9× |
+| Read an order with eight lines | 4.8 µs | **2.2 µs** | 2.2× | 9.4 µs | **3.2 µs** | 2.9× |
+| Write it | 1.5 µs | **0.8 µs** | 1.8× | 3.1 µs | **1.5 µs** | 2.1× |
+| Read a large object, 79 properties in 31 KB | 102 µs | **61 µs** | 1.7× | 207 µs | **92 µs** | 2.2× |
+| Write it | 45 µs | **23 µs** | 1.9× | 93 µs | **41 µs** | 2.3× |
+| Read a thousand orders | 5.3 ms | **2.4 ms** | 2.2× | 10.0 ms | **3.6 ms** | 2.8× |
+| Write them | 1.5 ms | **0.8 ms** | 1.8× | 3.1 ms | **1.4 ms** | 2.1× |
 
 Reading allocates your objects and the lists they grow into, and writing to a buffer
 allocates nothing. The event takes 24 bytes, where System.Text.Json allocates 104, and the
@@ -69,10 +71,10 @@ to 12 members each:
 
 | | System.Text.Json | Odinson | Smaller |
 | --- | ---: | ---: | ---: |
-| 10 types, compiled for speed (`-O3`) | 2,763 KB | **671 KB** | 4.1× |
-| 30 types, compiled for speed | 4,371 KB | **809 KB** | 5.4× |
-| 10 types, compiled for size (`-Oz`) | 1,342 KB | **323 KB** | 4.2× |
-| 30 types, compiled for size | 2,018 KB | **374 KB** | 5.4× |
+| 10 types, compiled for speed (`-O3`) | 2,763 KB | **674 KB** | 4.1× |
+| 30 types, compiled for speed | 4,371 KB | **812 KB** | 5.4× |
+| 10 types, compiled for size (`-Oz`) | 1,342 KB | **324 KB** | 4.1× |
+| 30 types, compiled for size | 2,018 KB | **376 KB** | 5.4× |
 
 Without JSON the same program is 52 to 58 KB at `-O3` and 32 to 36 KB at `-Oz`.
 
@@ -82,20 +84,21 @@ adds 80 KB and 34 KB.
 <details>
 <summary>How these were measured</summary>
 
-- **Versions:** .NET 10.0.16 for Native AOT, [NetWasm](https://github.com/zion-sati/NetWasm)
+- **Versions:** .NET 11.0.1 for Native AOT, [NetWasm](https://github.com/zion-sati/NetWasm)
   0.18.1 for WebAssembly, run in Wasmtime 50.0.1. System.Text.Json is the one that comes
   with each.
 - **Times:** from UTF-8 bytes to the object and from the object to a buffer that is used
   again. Native AOT on an Apple M1 and an Intel Core i7-7820HQ, both in a Linux virtual
   machine with nothing else running. The median of three runs, each of which gives its best
-  round. The runs agree within 14%, except one on the M1 in which Odinson took 34 ns for
-  writing the event, not 14.
+  round. The runs agree within 6%, except System.Text.Json's for reading the event on the
+  M1: 14%. The large object's properties come in the order of the class. In another order,
+  reading it takes Odinson 5% longer on the M1 and 9% on the i7.
 - **Size:** uncompressed modules, from `measure-size.sh`. The members are numbers, text,
   dates, GUIDs, enums, lists and a nested record, in a different selection and order for each
   type. If the types were alike, the compiler would merge their code and the numbers would
   look better than your program's.
-- **Compressed size:** with Brotli 11, 134 KB against 300 KB for 10 types compiled for speed
-  and 144 KB against 336 KB for 30, and 107 KB against 246 KB and 112 KB against 277 KB
+- **Compressed size:** with Brotli 11, 135 KB against 300 KB for 10 types compiled for speed
+  and 145 KB against 336 KB for 30, and 107 KB against 246 KB and 113 KB against 277 KB
   compiled for size. System.Text.Json repeats much of its code for each type, which
   compresses well.
 - Both versions of each program do the same work and print the same results.

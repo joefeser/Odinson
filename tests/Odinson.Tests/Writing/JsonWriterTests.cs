@@ -15,6 +15,36 @@ public class JsonWriterTests
             AssertText($"a{(char)character}b");
     }
 
+    // Characters are copied eight at a time, and the last eight may overlap those before. Among these are the ones next to
+    // an unsafe one, and some whose lower byte is a safe character.
+    [Fact]
+    public void ACharacterIsWrittenAsTheReferenceWritesItAtEveryPlace()
+    {
+        string[] pieces = [.. "\0\n\u001f !\"#%&'(*+,;<=>?[\\]_`a~\u007f\u0080é\u0141\u0161\u2026\u2122\uff22\uffff\ud83d\ude00".Select(static c => c.ToString()), "\ud83d\ude00", "\"\""];
+        foreach (string piece in pieces)
+        {
+            for (int length = 0; length <= 70; length++)
+            {
+                for (int place = 0; place <= length; place++)
+                {
+                    string text = $"{new string('a', place)}{piece}{new string('b', length - place)}";
+                    byte[] expected = JsonSerializer.SerializeToUtf8Bytes(text);
+                    Assert.Equal(expected, Into(expected.Length, text));
+                    Assert.Null(Into(expected.Length - 1, text));
+                }
+            }
+        }
+    }
+
+    // Null if the buffer is too small.
+    private static byte[]? Into(int size, string text)
+    {
+        byte[] buffer = new byte[size];
+        var writer = new JsonWriter(buffer);
+        writer.WriteString(text);
+        return writer.TryEnd(out int length) ? buffer[..length] : null;
+    }
+
     // Not a theory: an attribute can't hold half of a surrogate pair.
     [Fact]
     public void ATextIsWrittenAsTheReferenceWritesIt()
@@ -38,6 +68,13 @@ public class JsonWriterTests
             AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
 
         var random = new Random(1);
+        for (int i = 0; i < 20_000; i++)
+        {
+            int bits = random.Next(1, 40);
+            var value = new decimal((int)random.NextInt64(1L << Math.Min(bits, 32)), bits > 32 ? random.Next(3) : 0, bits == 39 ? 1 : 0, random.Next(2) == 0, (byte)random.Next(29));
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+        }
+
         double[] doubles = [0, -0.0, 1, 0.1, 1e21, 1e-7, 1e15, 1e16, double.MaxValue, double.Epsilon, double.MinValue, 123456789.125];
         foreach (double value in doubles.Concat(Enumerable.Range(0, 5000).Select(_ => BitConverter.Int64BitsToDouble(random.NextInt64()))).Where(double.IsFinite))
             AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));

@@ -6,8 +6,4 @@
   <Folder Name="/tests/">
     <Project Path="tests/Odinson.Tests/Odinson.Tests.csproj" />
   </Folder>
-  <Folder Name="/benchmarks/">
-    <Project Path="benchmarks/Odinson.Benchmarks/Odinson.Benchmarks.csproj" />
-    <Project Path="benchmarks/Odinson.NativeBenchmarks/Odinson.NativeBenchmarks.csproj" />
-  </Folder>
 </Solution>
