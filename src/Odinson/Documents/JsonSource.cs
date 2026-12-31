@@ -39,7 +39,7 @@ public static class JsonSource
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            SharedBuffer.Return(buffer, length);
         }
     }
 
@@ -49,15 +49,16 @@ public static class JsonSource
     {
         ArgumentNullException.ThrowIfNull(json);
         byte[] buffer = ArrayPool<byte>.Shared.Rent(checked(json.Length * LongestCharacter));
+        int length = 0;
         try
         {
-            if (Utf8.FromUtf16(json, buffer, out _, out int length, replaceInvalidSequences: false) != OperationStatus.Done)
+            if (Utf8.FromUtf16(json, buffer, out _, out length, replaceInvalidSequences: false) != OperationStatus.Done)
                 throw new JsonException("The text contains half of a surrogate pair.");
             return Read<T>(buffer.AsSpan(0, length));
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(buffer);
+            SharedBuffer.Return(buffer, length);
         }
     }
 
@@ -68,8 +69,13 @@ public static class JsonSource
         ArgumentNullException.ThrowIfNull(utf8Json);
         using var buffer = new PooledOutput();
         int read;
-        while ((read = utf8Json.Read(buffer.GetSpan())) > 0)
+        do
+        {
+            read = utf8Json.Read(buffer.GetSpan());
             buffer.Advance(read);
+        }
+        while (read > 0);
+
         return Read<T>(WithoutByteOrderMark(buffer.Written));
     }
 

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Unicode;
+using Odinson.Documents;
 
 namespace Odinson.Reading;
 
@@ -25,7 +26,7 @@ internal static class TextDecoder
         bool valid = TryDecode(raw, buffer, out int length);
         text = valid ? new string(buffer[..length]) : string.Empty;
         if (rented is not null)
-            ArrayPool<char>.Shared.Return(rented);
+            SharedBuffer.Return(rented, length);
         return valid;
     }
 
