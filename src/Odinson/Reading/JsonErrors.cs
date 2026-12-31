@@ -10,30 +10,30 @@ internal static class JsonErrors
     private const byte LineFeed = (byte)'\n';
 
     [DoesNotReturn]
-    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, string? names)
+    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, JsonFault? fault)
     {
         ReadOnlySpan<byte> before = json[..position];
-        throw Create(error, names, JsonPath.Find(before), before.Count(LineFeed), ColumnAfter(before));
+        throw Create(error, fault, JsonPath.Find(before), before.Count(LineFeed), ColumnAfter(before));
     }
 
     // For a value that begins somewhere in a longer document. Apart, as most programs never read one.
     [DoesNotReturn]
-    public static void ThrowInside(JsonOrigin origin, ReadOnlySpan<byte> json, JsonError error, int position, string? names)
+    public static void ThrowInside(JsonOrigin origin, ReadOnlySpan<byte> json, JsonError error, int position, JsonFault? fault)
     {
         ReadOnlySpan<byte> before = json[..position];
         string path = JsonPath.Find(before);
         if (origin.Index is { } index)
             path = $"$[{index.ToString(CultureInfo.InvariantCulture)}]{path[1..]}";
         int lines = before.Count(LineFeed);
-        throw Create(error, names, path, origin.Line + lines, ColumnAfter(before) + (lines == 0 ? origin.Column : 0));
+        throw Create(error, fault, path, origin.Line + lines, ColumnAfter(before) + (lines == 0 ? origin.Column : 0));
     }
 
     private static int ColumnAfter(ReadOnlySpan<byte> before) => before.Length - before.LastIndexOf(LineFeed) - 1;
 
-    private static JsonException Create(JsonError error, string? names, string path, long line, long column) =>
-        new($"{Describe(error, names)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
+    private static JsonException Create(JsonError error, JsonFault? fault, string path, long line, long column) =>
+        new($"{Describe(error, fault)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column, fault?.Cause);
 
-    private static string Describe(JsonError error, string? names) => error switch
+    private static string Describe(JsonError error, JsonFault? fault) => error switch
     {
         JsonError.UnexpectedEnd => "The JSON ends too early.",
         JsonError.UnexpectedByte => "The JSON has something else here than the type expects.",
@@ -46,7 +46,7 @@ internal static class JsonErrors
         JsonError.NumberOutOfRange => "The number does not fit the type.",
         JsonError.InvalidValue => "The string does not have the form that the type needs.",
         JsonError.UnknownMember => "The type has no member of this name.",
-        JsonError.MissingMembers => $"The object lacks required members: {names}.",
+        JsonError.Other => fault!.Message,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

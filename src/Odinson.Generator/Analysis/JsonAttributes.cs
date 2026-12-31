@@ -13,6 +13,7 @@ internal sealed class JsonAttributes
     private static readonly HashSet<string> Supported =
     [
         "JsonPropertyName", "JsonIgnore", "JsonInclude", "JsonRequired", "JsonConstructor", "JsonPropertyOrder", "JsonUnmappedMemberHandling",
+        "JsonConverter", "JsonStringEnumMemberName", "JsonNumberHandling", "JsonExtensionData", "JsonPolymorphic", "JsonDerivedType",
     ];
 
     private readonly Dictionary<string, AttributeData> _attributes = [];
@@ -22,9 +23,13 @@ internal sealed class JsonAttributes
         foreach (AttributeData attribute in symbol.GetAttributes())
         {
             if (attribute.AttributeClass is { } type && IsSerializationAttribute(type))
-                _attributes[type.Name.Substring(0, type.Name.Length - Suffix.Length)] = attribute;
+                _attributes[NameOf(type)] = attribute;
         }
     }
+
+    // For an attribute that may stand on a symbol more than once.
+    public static IEnumerable<AttributeData> All(ISymbol symbol, string name) =>
+        symbol.GetAttributes().Where(attribute => attribute.AttributeClass is { } type && IsInNamespace(type) && type.Name == name + Suffix);
 
     public IEnumerable<string> Unsupported => _attributes.Keys.Where(static name => !Supported.Contains(name)).OrderBy(static name => name, System.StringComparer.Ordinal);
 
@@ -39,6 +44,19 @@ internal sealed class JsonAttributes
         _attributes.TryGetValue(name, out AttributeData? attribute) &&
         attribute.NamedArguments.FirstOrDefault(argument => argument.Key == property).Value.Value is T value ? value : default;
 
-    private static bool IsSerializationAttribute(INamedTypeSymbol type) =>
-        type.Name.EndsWith(Suffix, System.StringComparison.Ordinal) && type.ContainingNamespace.ToDisplayString() == WellKnownNames.AttributeNamespace;
+    // The name of an attribute that somebody derived from one of System.Text.Json is a full one, so it is never a known one.
+    private static string NameOf(INamedTypeSymbol type) => IsInNamespace(type) ? type.Name.Substring(0, type.Name.Length - Suffix.Length) : type.ToDisplayString();
+
+    private static bool IsSerializationAttribute(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? level = type; level is not null; level = level.BaseType)
+        {
+            if (level.Name.EndsWith(Suffix, System.StringComparison.Ordinal) && IsInNamespace(level))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsInNamespace(INamedTypeSymbol type) => type.ContainingNamespace.ToDisplayString() == WellKnownNames.AttributeNamespace;
 }

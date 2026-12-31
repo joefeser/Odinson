@@ -2,6 +2,10 @@ using System.Buffers;
 using System.Buffers.Text;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Unicode;
+using Odinson.Formats;
 using Odinson.Writing;
 
 namespace Odinson;
@@ -9,8 +13,8 @@ namespace Odinson;
 /// <summary>Writes JSON as UTF-8 bytes.</summary>
 /// <remarks>
 /// The methods that begin with Write are for converters and put the commas themselves. Those that begin with Put are for
-/// generated code, which knows where commas belong. None of them throws: after an error they do nothing, and the end of
-/// the document throws.
+/// generated code, which knows where commas belong. After an error they do nothing, and the end of the document throws.
+/// Only the start of an object or array throws at once if it is nested too deep.
 /// </remarks>
 public ref struct JsonWriter
 {
@@ -26,8 +30,14 @@ public ref struct JsonWriter
     private int _depth;
     private JsonWriteError _error;
 
+    // For JsonWriteError.Other only.
+    private Exception? _other;
+
     // Whether the next value of a converter follows another one.
     private bool _isCommaDue;
+
+    // How deep the converter that writes now was called. Only one value belongs there.
+    private int _floor;
 
     /// <summary>Writes to an output that grows.</summary>
     public JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
@@ -40,13 +50,13 @@ public ref struct JsonWriter
     public JsonWriter(Span<byte> destination) => _buffer = destination;
 
     /// <summary>Writes the start of an object.</summary>
-    public void WriteStartObject() => PutStart((byte)'{');
+    public void WriteStartObject() => WriteStart((byte)'{');
 
     /// <summary>Writes the end of an object.</summary>
     public void WriteEndObject() => PutEnd((byte)'}');
 
     /// <summary>Writes the start of an array.</summary>
-    public void WriteStartArray() => PutStart((byte)'[');
+    public void WriteStartArray() => WriteStart((byte)'[');
 
     /// <summary>Writes the end of an array.</summary>
     public void WriteEndArray() => PutEnd((byte)']');
@@ -134,6 +144,35 @@ public ref struct JsonWriter
         _isCommaDue = true;
     }
 
+    /// <summary>Writes a value of a type with [Json], or null.</summary>
+    public void WriteValue<T>(T? value)
+        where T : IJson<T>
+    {
+        if (value is null)
+            WriteNull();
+        else
+            value.WriteJson(ref this);
+    }
+
+    /// <summary>Comes before a converter's call. The result is for <see cref="EndConverter"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public JsonConverterCall StartConverter()
+    {
+        var call = new JsonConverterCall(_floor);
+        _floor = _depth;
+        return call;
+    }
+
+    /// <summary>Comes after a converter's call. Stops if it did not write exactly one value.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void EndConverter(JsonConverterCall call)
+    {
+        // A comma is due after a whole value only.
+        if (_depth != _floor || !_isCommaDue)
+            Fail(WroteWrong());
+        _floor = call.Floor;
+    }
+
     /// <summary>Puts bytes that are JSON already. A comma that belongs here is part of them.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutRaw(scoped ReadOnlySpan<byte> json)
@@ -151,9 +190,9 @@ public ref struct JsonWriter
     public bool PutStart(byte open)
     {
         // Without this, objects that contain each other would be visited again and again on the way back.
+        BeginValue();
         if (_error != JsonWriteError.None)
             return false;
-        BeginValue();
         if (_depth == MaxDepth)
         {
             Fail(JsonWriteError.TooDeep);
@@ -303,7 +342,7 @@ public ref struct JsonWriter
     public void End()
     {
         if (_error != JsonWriteError.None)
-            JsonWriteErrors.Throw(_error);
+            JsonWriteErrors.Throw(_error, _other);
         HandOver();
         _buffer = default;
     }
@@ -314,7 +353,7 @@ public ref struct JsonWriter
     {
         bytesWritten = _position;
         if (_error is not (JsonWriteError.None or JsonWriteError.BufferTooSmall))
-            JsonWriteErrors.Throw(_error);
+            JsonWriteErrors.Throw(_error, _other);
         return _error == JsonWriteError.None;
     }
 
@@ -326,9 +365,57 @@ public ref struct JsonWriter
         return read;
     }
 
+    // A converter does not learn of an error and goes on. So the depth counts on, or converters that call each other for
+    // values that contain each other would never end.
+    private void WriteStart(byte open)
+    {
+        if (!PutStart(open) && ++_depth > MaxDepth)
+            JsonWriteErrors.Throw(JsonWriteError.TooDeep);
+    }
+
+    // A value that is JSON already.
+    internal void WriteRaw(scoped ReadOnlySpan<byte> json)
+    {
+        BeginValue();
+        PutRaw(json);
+        _isCommaDue = true;
+    }
+
+    // A string from its UTF-8, which may be wrong.
+    internal void WriteUtf8(scoped ReadOnlySpan<byte> text)
+    {
+        BeginValue();
+        if (CharacterEscaper.AreSafe(text))
+        {
+            PutByte((byte)'"');
+            PutRaw(text);
+            PutByte((byte)'"');
+        }
+        else if (Utf8.IsValid(text))
+        {
+            PutString(Encoding.UTF8.GetString(text));
+        }
+        else
+        {
+            Fail(new JsonException("A JsonAny holds text that is not valid UTF-8 or half of a surrogate pair."));
+        }
+
+        _isCommaDue = true;
+    }
+
     private void BeginValue()
     {
         if (_isCommaDue)
+            Separate();
+    }
+
+    // Only converters need it, as generated code puts its commas itself. Inlined, it would slow every start of an object.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Separate()
+    {
+        if (_depth == _floor)
+            Fail(WroteWrong());
+        else
             PutRaw(","u8);
     }
 
@@ -366,8 +453,21 @@ public ref struct JsonWriter
         _position = 0;
     }
 
+    /// <summary>Stops at an object of a derived type that is not listed.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailKind() => Fail(new NotSupportedException("The object is of a type that is not in the list of derived types."));
+
+    private static JsonException WroteWrong() => new("The converter wrote too much or not enough.");
+
+    internal void Fail(Exception other)
+    {
+        if (_error == JsonWriteError.None)
+            _other = other;
+        Fail(JsonWriteError.Other);
+    }
+
     // Without a buffer every further call stops at once.
-    private void Fail(JsonWriteError error)
+    internal void Fail(JsonWriteError error)
     {
         if (_error == JsonWriteError.None)
             _error = error;

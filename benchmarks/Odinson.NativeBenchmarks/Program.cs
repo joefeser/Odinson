@@ -11,6 +11,8 @@ internal static class Program
     {
         if (args is ["Check"])
             return Check.Run();
+        if (args is ["Allocations"])
+            return Allocations.Run();
         if (args is not [var name, var count] || !int.TryParse(count, out int times) || Find(name) is not { } run)
         {
             Console.Error.WriteLine("Usage: Odinson.NativeBenchmarks <operation> <times>");

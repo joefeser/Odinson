@@ -24,5 +24,5 @@ await foreach (Order? each in Order.FromJsonArrayAsync(all))
 using HttpResponseMessage refused = await http.PostAsync("orders", new StringContent("""{"id":"seven"}"""));
 Console.WriteLine($"{refused.StatusCode == HttpStatusCode.BadRequest}: {await refused.Content.ReadAsStringAsync()}");
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Order(int Id, string Customer, decimal Total);

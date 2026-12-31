@@ -6,7 +6,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Analysis;
 
 // Says how a type stands in JSON, or that Odinson does not support it.
-internal static class ValueClassifier
+internal sealed class ValueClassifier(ConverterReader converters, bool namesEnums)
 {
     private static readonly Dictionary<SpecialType, ValueKind> SpecialTypes = new()
     {
@@ -54,8 +54,11 @@ internal static class ValueClassifier
         ["IReadOnlyDictionary`2"] = ValueKind.Dictionary,
     };
 
-    // Null if the type is not supported.
-    public static ValueModel? Classify(ITypeSymbol type)
+    // A member's own attributes come before those of its type. Null if the type or its converter is not supported.
+    public ValueModel? Classify(ITypeSymbol type, JsonAttributes attributes) =>
+        attributes.Argument<ITypeSymbol>("JsonConverter") is { } converter ? converters.Read(converter, type) : Classify(type);
+
+    private ValueModel? Classify(ITypeSymbol type)
     {
         if (SpecialTypes.TryGetValue(type.SpecialType, out ValueKind special))
             return Create(special, type);
@@ -65,7 +68,12 @@ internal static class ValueClassifier
             return null;
         if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             return WithElement(ValueKind.Nullable, type, named.TypeArguments[0]) is { } nullable ? nullable with { CanBeNull = true } : null;
-        if (HasJsonAttribute(named))
+        // As in System.Text.Json, the setting comes before what the enum itself says.
+        if (namesEnums && named.TypeKind == TypeKind.Enum)
+            return converters.ReadEnum("JsonStringEnumConverter", named);
+        if (new JsonAttributes(named).Argument<ITypeSymbol>("JsonConverter") is { } converter)
+            return converters.Read(converter, type);
+        if (HasJsonAttribute(named) || named.ToDisplayString() == WellKnownNames.Value)
             return Create(ValueKind.JsonType, type);
         if (named.TypeKind == TypeKind.Enum)
             return new JsonAttributes(named).Unsupported.Any() ? null : WithElement(ValueKind.Enum, type, named.EnumUnderlyingType!);
@@ -81,17 +89,28 @@ internal static class ValueClassifier
     public static bool HasJsonAttribute(ITypeSymbol type) =>
         type.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == WellKnownNames.JsonAttribute);
 
-    private static ValueModel? CreateDictionary(INamedTypeSymbol type)
+    private ValueModel? CreateDictionary(INamedTypeSymbol type)
     {
-        ValueModel? key = Classify(type.TypeArguments[0]);
-        if (key is null || key.Kind is not (ValueKind.String or (>= ValueKind.SByte and <= ValueKind.UInt64)))
+        ValueModel? key = ClassifyKey(type.TypeArguments[0]);
+        if (key is null || key.Kind is not (ValueKind.EnumKey or ValueKind.String or (>= ValueKind.SByte and <= ValueKind.UInt64)))
             return null;
         return WithElement(ValueKind.Dictionary, type, type.TypeArguments[1]) is { } dictionary
             ? dictionary with { Key = key, ReadableName = $"DictionaryOf{key.ReadableName}To{dictionary.Element!.ReadableName}" }
             : null;
     }
 
-    private static ValueModel? WithElement(ValueKind kind, ITypeSymbol type, ITypeSymbol elementType)
+    // A key is a name, so an enum is one by its names whatever attribute it has.
+    private ValueModel? ClassifyKey(ITypeSymbol type)
+    {
+        ValueModel? value = Classify(type);
+        if (value is not { Kind: ValueKind.Enum or ValueKind.NamedEnum })
+            return value;
+        return EnumReader.Read((INamedTypeSymbol)type, out _) is { } names
+            ? new ValueModel(ValueKind.EnumKey, value.TypeName, $"{value.ReadableName}Key", CanBeNull: false) { Names = names }
+            : null;
+    }
+
+    private ValueModel? WithElement(ValueKind kind, ITypeSymbol type, ITypeSymbol elementType)
     {
         if (Classify(elementType) is not { } element)
             return null;

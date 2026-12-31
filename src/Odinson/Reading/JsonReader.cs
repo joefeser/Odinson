@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.ComponentModel;
+using System.Text;
 using Odinson.Reading;
 
 namespace Odinson;
@@ -9,7 +10,7 @@ namespace Odinson;
 /// The methods that begin with Get are for converters and throw at the first error. The others are for generated code:
 /// they never throw. After an error they return default values at once, and <see cref="End"/> throws.
 /// </remarks>
-public ref struct JsonReader
+public ref partial struct JsonReader
 {
     private const int MaxDepth = 64;
 
@@ -19,8 +20,11 @@ public ref struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
-    // The members that an object lacks, for that error only.
-    private string? _missing;
+    // For JsonError.Other only.
+    private JsonFault? _fault;
+
+    // How deep the converter that reads now was called. It can't leave the object or array around its value.
+    private int _floor;
 
     // Where the last string began, for an error that is found after reading it.
     private int _valueStart;
@@ -29,10 +33,11 @@ public ref struct JsonReader
     public JsonReader(ReadOnlySpan<byte> utf8Json) => _json = utf8Json;
 
     // For a value inside a document that is read value by value.
-    internal JsonReader(ReadOnlySpan<byte> utf8Json, int depth)
+    internal JsonReader(ReadOnlySpan<byte> utf8Json, int depth, int position = 0)
     {
         _json = utf8Json;
         _depth = depth;
+        _position = position;
     }
 
     internal readonly JsonError Error => _error;
@@ -50,6 +55,16 @@ public ref struct JsonReader
     /// <summary>Goes to the next member of an object. False at its end.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool NextMember() => Next((byte)'}');
+
+    /// <summary>Reads exactly these bytes: a name in quotes with its colon, and the comma before it if there is one. Otherwise reads nothing.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool TryReadName(ReadOnlySpan<byte> name)
+    {
+        if (!_json[_position..].StartsWith(name))
+            return false;
+        _position += name.Length;
+        return true;
+    }
 
     /// <summary>Reads the start of an array. False if it has no elements.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -265,13 +280,30 @@ public ref struct JsonReader
                 present.Add(name);
         }
 
-        _missing = string.Join(", ", present);
-        Fail(JsonError.MissingMembers);
+        Fail(new JsonFault($"The object lacks required members: {string.Join(", ", present)}."), _position);
     }
 
     /// <summary>Stops at a member that its type does not know.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void FailUnknown() => Fail(JsonError.UnknownMember);
+
+    /// <summary>Stops at an object that says it is of a type that is not listed.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailKind(scoped ReadOnlySpan<byte> kind)
+    {
+        Peek();
+        Fail(new JsonFault($"The object is of a type that is not in the list of derived types: {Encoding.UTF8.GetString(kind)}."), _position);
+    }
+
+    /// <summary>Stops at an object that doesn't say which type it is, unless it has another error.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailNoKind()
+    {
+        Peek();
+        int start = _position;
+        Skip();
+        Fail(new JsonFault("The object doesn't say which derived type it is, and the type itself is abstract."), start);
+    }
 
     /// <summary>Reads a string or null.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -292,7 +324,7 @@ public ref struct JsonReader
         if (Peek() >= 0)
             Fail(JsonError.DataAfterValue);
         if (Failed)
-            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _missing);
+            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _fault);
     }
 
     /// <summary>Throws the first error if there was one.</summary>
@@ -300,7 +332,7 @@ public ref struct JsonReader
     public readonly void ThrowIfFailed()
     {
         if (Failed)
-            JsonErrors.Throw(_json, _error, _errorPosition, _missing);
+            JsonErrors.Throw(_json, _error, _errorPosition, _fault);
     }
 
     // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.
@@ -312,6 +344,36 @@ public ref struct JsonReader
             FailValue();
         return raw;
     }
+
+    // The same for a member's name and its colon.
+    internal ReadOnlySpan<byte> ReadKeyText()
+    {
+        _valueStart = _position;
+        return ReadName();
+    }
+
+    // Where a value of any kind stands, without the white space around it. It is passed over.
+    internal Range ReadRange()
+    {
+        Peek();
+        int start = _position;
+        Skip();
+        return start.._position;
+    }
+
+    // The value as it stands in the document. Empty after an error.
+    internal ReadOnlySpan<byte> ReadRaw()
+    {
+        Range range = ReadRange();
+        return Failed ? default : _json[range];
+    }
+
+    internal void FailSecondKind() => Fail(new JsonFault("The object says twice which type it is."), _position);
+
+    // A name was not UTF-8. Its value comes next.
+    internal void FailName() => Fail(JsonError.InvalidText);
+
+    internal bool IsAtString() => Peek() == '"';
 
     // The string just read is not one of its type's.
     internal void FailValue() => Fail(JsonError.InvalidValue, _valueStart);
@@ -482,6 +544,13 @@ public ref struct JsonReader
         Fail(_position == _json.Length ? JsonError.UnexpectedEnd : otherwise);
 
     private void Fail(JsonError error) => Fail(error, _position);
+
+    private void Fail(JsonFault fault, int position)
+    {
+        if (!Failed)
+            _fault = fault;
+        Fail(JsonError.Other, position);
+    }
 
     // Going to the end makes every further call stop at once.
     private void Fail(JsonError error, int position)

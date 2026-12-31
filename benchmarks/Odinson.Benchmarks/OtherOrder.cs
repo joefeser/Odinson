@@ -36,7 +36,8 @@ internal static class OtherOrder
                 writer.WriteEndArray();
                 break;
             default:
-                value.WriteTo(writer);
+                // As it stands. WriteTo would escape more characters, and then more than the order would differ.
+                writer.WriteRawValue(value.GetRawText(), skipInputValidation: true);
                 break;
         }
     }

@@ -55,6 +55,13 @@ public sealed class GeneratedTypeTests
     [InlineData("""{"Number":1,"Customer":{"Key":2,"Secret":"seen","NotIncluded":3,"Calculated":9,"Field":4}}""")]
     [InlineData("""{"Number":1,"Lines":[null,{"Sku":"a"}]}""")]
     [InlineData("""{"Number":1,"Comment":"a","Comment":null}""")]
+    [InlineData("""{"Id":"a","Lines":[],"Lines":null,"Id":"b","Lines":[{}],"Number":1}""")]
+    [InlineData("""{"Id":"a","Line":[],"Lines" :[],"Customer":null,"Number":1}""")]
+    [InlineData("""{"Id":"a","Lines":[],"Customer":null,"Comment":"c","Number":1 ,"Id":"b"}""")]
+    [InlineData("""{"Id":"a",,"Lines":[],"Number":1}""")]
+    [InlineData("""{"Id":"a","Lines":[],"Customer":null,"Comment":"c",}""")]
+    [InlineData("""{"Id":"a","Lines":[],"Customer":null,"Comment":"c","Number":}""")]
+    [InlineData("""{"Id":1,"Lines":[],"Number":1}""")]
     public void OrderIn(string json) => Judge.Read<Order>(json);
 
     [Fact]

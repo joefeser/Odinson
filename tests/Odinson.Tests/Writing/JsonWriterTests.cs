@@ -139,20 +139,28 @@ public class JsonWriterTests
         Assert.False(writer.TryEnd(out _));
     }
 
-    [Theory]
-    [InlineData(64)]
-    [InlineData(65)]
-    public void NestingIsLimited(int depth)
+    [Fact]
+    public void NestingIsLimited()
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
-        for (int i = 0; i < depth; i++)
+        for (int i = 0; i < 64; i++)
             writer.WriteStartArray();
-        for (int i = 0; i < depth; i++)
+        for (int i = 0; i < 64; i++)
             writer.WriteEndArray();
+        Assert.Null(EndError(ref writer));
+        Assert.Equal(128, output.WrittenCount);
 
-        Assert.Equal(depth > 64 ? typeof(JsonException) : null, EndError(ref writer)?.GetType());
-        Assert.Equal(depth > 64 ? 0 : 2 * depth, output.WrittenCount);
+        // One more, with room and after the buffer was full.
+        foreach (int length in (int[])[100, 10])
+        {
+            Assert.Throws<JsonException>(() =>
+            {
+                var small = new JsonWriter(new byte[length]);
+                for (int i = 0; i < 65; i++)
+                    small.WriteStartObject();
+            });
+        }
     }
 
     [Theory]

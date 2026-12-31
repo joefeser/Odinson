@@ -7,11 +7,12 @@ namespace Odinson.Writing;
 internal static class JsonWriteErrors
 {
     [DoesNotReturn]
-    public static void Throw(JsonWriteError error) => throw (error switch
+    public static void Throw(JsonWriteError error, Exception? other = null) => throw (error switch
     {
         JsonWriteError.BufferTooSmall => new ArgumentException("The JSON does not fit the buffer."),
         JsonWriteError.TooDeep => new JsonException("The object is nested more than 64 levels deep. It may refer to itself."),
         JsonWriteError.NotFinite => new ArgumentException("JSON has no number for NaN or infinity."),
+        JsonWriteError.Other => other!,
         _ => new ArgumentOutOfRangeException(nameof(error), error, null),
     });
 }

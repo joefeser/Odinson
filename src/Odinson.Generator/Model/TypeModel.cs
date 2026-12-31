@@ -16,6 +16,27 @@ internal sealed record TypeModel(string TypeName, string FileName, bool IsValueT
 
     public bool RejectsUnknownMembers { get; init; }
 
+    // The dictionary that keeps unknown members.
+    public MemberModel? ExtraMembers { get; init; }
+
+    // The names of members that the type has but does not read. They are not unknown.
+    public EquatableArray<string> UnreadNames { get; init; }
+
+    // It has no object of its own, so only members to write.
+    public bool IsAbstract { get; init; }
+
+    public DerivedTypesModel? DerivedTypes { get; init; }
+
+    // It is in a list of derived types or has one. Its members are then read and written by methods of their own, which
+    // the type with the list calls.
+    public bool IsListed { get; init; }
+
+    // Whether a base type has the method that writes them too.
+    public bool HidesListedWriting { get; init; }
+
+    // The same for reading, which an abstract type can't do.
+    public bool HidesListedReading { get; init; }
+
     // Whether a base type is a [Json] type too, whose methods this one hides.
     public bool HidesBaseMethods { get; init; }
 }

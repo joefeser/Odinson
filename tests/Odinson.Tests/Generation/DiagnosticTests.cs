@@ -5,11 +5,19 @@ namespace Odinson.Tests.Generation;
 public sealed class DiagnosticTests
 {
     // Never wrong code instead of a message: the message is the only thing that the generator gives.
+    [Fact]
+    public void HalfACharacterIsNoName()
+    {
+        const string Source = "[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\"a\\ud800\")] X } [Json] partial class A { public E B { get; set; } }";
+
+        Assert.StartsWith("ODIN012", Assert.Single(new Compiled(Source).Diagnostics), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("[Json] class A;", "ODIN001 'A' must be partial, so that Odinson can add its methods")]
     [InlineData("class O { [Json] partial class A; }", "ODIN001 'O' must be partial, so that Odinson can add its methods")]
     [InlineData("[Json] static partial class A;", "ODIN002 'A' can't have [Json]: it is static")]
-    [InlineData("[Json] abstract partial class A;", "ODIN002 'A' can't have [Json]: it is abstract")]
+    [InlineData("[Json] abstract partial class A;", "ODIN002 'A' can't have [Json]: it is abstract and has no list of derived types")]
     [InlineData("[Json] ref partial struct A;", "ODIN002 'A' can't have [Json]: it is a ref struct")]
     [InlineData("[Json] file partial class A;", "ODIN002 'A' can't have [Json]: it is local to its file")]
     [InlineData("[Json] partial class A<T>;", "ODIN002 'A' can't have [Json]: it is generic, or inside a generic type")]
@@ -19,8 +27,23 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class A { public int[,]? X { get; set; } }", "ODIN003 The type 'int[*,*]?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
     [InlineData("[Json] partial class A { public Dictionary<double, int>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.Dictionary<double, int>?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
     [InlineData("class L : List<int>; [Json] partial class A { public L? X { get; set; } }", "ODIN003 The type 'L?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
-    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public int X { get; set; } }", "ODIN004 [JsonNumberHandling] on 'X' is not supported yet")]
-    [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN004 [JsonPolymorphic] on 'A' is not supported yet")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public string? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public DayOfWeek X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public bool X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public List<string>? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public int[][]? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public Dictionary<int, string>? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
+    [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { get; set; } [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? Y { get; set; } }", "ODIN014 'A.Y' can't keep the members that its type doesn't know: the type has another one")]
+    [InlineData("[Json, JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: the type rejects unknown members")]
+    [InlineData("[Json] partial class A { public A(Dictionary<string, Odinson.JsonAny>? x) => X = x; [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it is set through the constructor")]
+    [InlineData("[Json] partial class A { [JsonExtensionData] public required Dictionary<string, Odinson.JsonAny>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it is required")]
+    [InlineData("[Json] partial class A { [JsonExtensionData][JsonRequired] public Dictionary<string, Odinson.JsonAny>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it is required")]
+    [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<int, Odinson.JsonAny>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: its type is not Dictionary<string, JsonAny> or IDictionary<string, JsonAny>")]
+    [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, int>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: its type is not Dictionary<string, JsonAny> or IDictionary<string, JsonAny>")]
+    [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny> X { get; } = []; }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it needs a getter and a setter")]
+    [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { set { } } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it needs a getter and a setter")]
+    [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN015 The derived types of 'A' can't be used: it lists none with [JsonDerivedType]")]
+    [InlineData("[Json, JsonDerivedType(typeof(A), \"a\")] abstract partial class A;", "ODIN015 The derived types of 'A' can't be used: 'A' is abstract")]
     [InlineData("[Json] partial class A { public A(int a) { } public A(string b) { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
     [InlineData("[Json] partial class A { private A() { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
     [InlineData("[Json] partial class A { public A(int b) { } public int C { get; set; } }", "ODIN006 The parameter 'b' of the constructor of 'A' has no member of the same name and type")]
@@ -29,6 +52,21 @@ public sealed class DiagnosticTests
     [InlineData("class B { [JsonInclude] private int X; } [Json] partial class A : B;", "ODIN008 'A.X' has [JsonInclude], but Odinson's code can't access it")]
     [InlineData("[Json] partial class A { [JsonIgnore] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
     [InlineData("[Json] partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
+    [InlineData("[Json, JsonConverter(typeof(string))] partial class A;", "ODIN004 [JsonConverter] on 'A' is not supported yet")]
+    [InlineData("class X : JsonConverterAttribute; [Json] partial class A { [X] public int B { get; set; } }", "ODIN004 [X] on 'B' is not supported yet")]
+    [InlineData("[Json] partial class A { [JsonConverter(typeof(JsonStringEnumConverter))] public List<DayOfWeek>? B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: it is for another type than System.Collections.Generic.List<System.DayOfWeek>?")]
+    [InlineData("enum E { X } [Json] partial class A { [JsonConverter(typeof(JsonStringEnumConverter<E>))] public DayOfWeek B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: it is for another type than System.DayOfWeek")]
+    [InlineData("class V() : JsonStringEnumConverter(JsonNamingPolicy.CamelCase); [Json] partial class A { [JsonConverter(typeof(V))] public DayOfWeek B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it derives from System.Text.Json's JsonConverter, and Odinson calls static methods")]
+    [InlineData("enum E { [JsonStringEnumMemberName(\" a\")] X } [Json(UseStringEnumConverter = true)] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: ' a' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\" a\")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: ' a' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\"a \")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: 'a ' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] enum E { [JsonStringEnumMemberName(\"\")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: '' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(JsonStringEnumConverter<E>))] [Flags] enum E { [JsonStringEnumMemberName(\"a,b\")] X } [Json] partial class A { public E B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: 'a,b' can't be the name of 'X'")]
+    [InlineData("[JsonConverter(typeof(string))] class C; [Json] partial class A { public List<C>? B { get; set; } }", "ODIN012 The converter 'String' of 'A.B' can't be used: it needs accessible methods 'static C Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, C value)'")]
+    [InlineData("static class V { public static long Read(ref JsonReader r) => 0; public static void Write(ref JsonWriter w, int v) { } } [Json] partial class A { [JsonConverter(typeof(V))] public int B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it needs accessible methods 'static int Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, int value)'")]
+    [InlineData("static class V { static int Read(ref JsonReader r) => 0; public static void Write(ref JsonWriter w, int v) { } } [Json] partial class A { [JsonConverter(typeof(V))] public int B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it needs accessible methods 'static int Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, int value)'")]
+    [InlineData("static class V { public static int Read(JsonReader r) => 0; public static void Write(ref JsonWriter w, int v) { } } [Json] partial class A { [JsonConverter(typeof(V))] public int B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it needs accessible methods 'static int Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, int value)'")]
+    [InlineData("static class V { public static int Read(ref JsonReader r) => 0; public static int Write(ref JsonWriter w, int v) => 0; } [Json] partial class A { [JsonConverter(typeof(V))] public int B { get; set; } }", "ODIN012 The converter 'V' of 'A.B' can't be used: it needs accessible methods 'static int Read(ref JsonReader reader)' and 'static void Write(ref JsonWriter writer, int value)'")]
     public void AnUnsupportedTypeSaysWhy(string source, string message)
     {
         var compiled = new Compiled(source);
@@ -37,6 +75,17 @@ public sealed class DiagnosticTests
         Assert.Empty(compiled.Result.GeneratedSources);
         Assert.Equal("Sample.cs", compiled.Result.Diagnostics.Single().Location.GetLineSpan().Path);
     }
+
+    // The other type in the list is fine and gets its code.
+    [Theory]
+    [InlineData("[Json] partial class B; [Json, JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' doesn't derive from it")]
+    [InlineData("class B : A; [Json, JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' has no [Json]")]
+    [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\"), JsonDerivedType(typeof(B), 1)] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' is listed twice")]
+    [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\"), JsonDerivedType(typeof(A), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: two of them have the name 'b'")]
+    [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\\ud800\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of 'B' has half of a surrogate pair")]
+    [InlineData("[Json] partial class B : A { public int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'B' can't be used: its member 'K' has the name of the one that says the type")]
+    [InlineData("[Json] partial class B : A { [JsonIgnore] public new int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] abstract partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int K { get; set; } }", "ODIN015 The derived types of 'A' can't be used: its member 'K' has the name of the one that says the type")]
+    public void AnUnusableListOfDerivedTypesSaysWhy(string source, string message) => Assert.Equal([message], new Compiled(source).Diagnostics);
 
     [Fact]
     public void AnOldLanguageVersionSaysSo() =>

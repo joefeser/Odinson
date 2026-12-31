@@ -9,7 +9,7 @@ Console.WriteLine(json);
 return json == """{"id":7,"lines":[{"sku":"a","quantity":2}],"tags":{"gift":true},"note":null}""" &&
     Order.FromJson(Encoding.UTF8.GetBytes(json))!.Lines[0].Sku == "a" ? 0 : 1;
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Order(int Id, List<Line> Lines, Dictionary<string, bool> Tags)
 {
     public string? Note { get; init; }
@@ -18,5 +18,5 @@ public partial record Order(int Id, List<Line> Lines, Dictionary<string, bool> T
     public int Total => Lines.Sum(static line => line.Quantity);
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Line(string Sku, int Quantity);

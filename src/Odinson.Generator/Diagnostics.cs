@@ -40,10 +40,21 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor RequiredIsIgnored = Error("ODIN011", "A required member is not read",
         "'{0}' is required, so it can't be left out of what is read");
 
+    public static readonly DiagnosticDescriptor UnusableConverter = Error("ODIN012", "The converter can't be used",
+        "The converter '{1}' of '{0}' can't be used: {2}");
+
+    public static readonly DiagnosticDescriptor NoNumbers = Error("ODIN013", "There is no number to handle",
+        "'{0}' has [JsonNumberHandling], but it is neither a number nor a collection of numbers");
+
+    public static readonly DiagnosticDescriptor UnusableExtraMembers = Error("ODIN014", "The member can't keep unknown members",
+        "'{0}' can't keep the members that its type doesn't know: {1}");
+    public static readonly DiagnosticDescriptor UnusableDerivedTypes = Error("ODIN015", "The derived types can't be used",
+        "The derived types of '{0}' can't be used: {1}");
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
-        RequiredIsIgnored,
+        RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

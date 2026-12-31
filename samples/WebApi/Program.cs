@@ -48,5 +48,5 @@ app.MapGet("/orders", async (HttpContext context) =>
 
 app.Run();
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Order(int Id, string Customer, decimal Total);

@@ -3,15 +3,11 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-Parts of this page are not built yet: converters, enums by name, `JsonNumberHandling`,
-`JsonValue` and polymorphism. Until then the generator reports a compile error for a
-type that asks for one of them.
-
 ## Parts and targets
 
 | Part | Target | Job |
 | --- | --- | --- |
-| `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonValue`, streams |
+| `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonAny`, streams |
 | Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type |
 
 `System.Text.Json` is part of every target. Odinson uses its attributes and its
@@ -19,10 +15,12 @@ type that asks for one of them.
 no dependencies.
 
 There is one form of generated code: plain C# that reads and writes your members in
-order, without tables, delegates or reflection. Every type inside a `[Json]` type is a
-built-in type, a collection of supported types, a `[Json]` type itself, or has a
-converter. Anything else is a compile error that names the member. The generator never
-skips a member it can't handle without telling you.
+order, without tables, delegates or reflection. Reading is fastest where a document has
+the members in that order and no spaces, as one that Odinson or System.Text.Json wrote
+does: the next name is then compared as it stands. Any other order works too. Every type
+inside a `[Json]` type is a built-in type, a collection of supported types, a `[Json]`
+type itself, or has a converter. Anything else is a compile error that names the member.
+The generator never skips a member it can't handle without telling you.
 
 ## The attribute
 
@@ -89,7 +87,7 @@ the ones it calls.
 | Integer out of range, `1.0` or `1e2` for an integer | Error | Same |
 | `1e999` for a `double` | Infinity | Same |
 | Number in a string | Error, unless `[JsonNumberHandling]` allows it | Same |
-| Enum | Number, or name with `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` | Same |
+| Enum | Number, or name with `JsonStringEnumConverter` or `UseStringEnumConverter` | Same |
 | Deeper than 64 levels, in skipped values too | Error | Same |
 | Data after the value, comments, trailing commas | Error | Same |
 | Byte order mark | Error in a span, skipped in a stream | Same |
@@ -105,34 +103,92 @@ System.Text.Json chooses it.
 ## Writing
 
 The output is byte for byte what System.Text.Json writes by default: declared members
-first and then those of the base class, enums as numbers, and everything outside ASCII
+first and then those of the base class, enums as numbers unless an attribute says otherwise, and everything outside ASCII
 plus `<`, `>`, `&`, `'`, `+` and `` ` `` escaped. NaN and infinity are errors, and so
 is a depth over 64, which is also how a cycle ends. After an error, an
 `IBufferWriter<byte>` or a stream may already hold a part of the document.
 
 ## Attributes
 
-First version: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclude`,
+These work: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclude`,
 `JsonRequired`, `JsonConstructor`, `JsonPropertyOrder`, `JsonNumberHandling`,
-`JsonUnmappedMemberHandling`, `JsonExtensionData` with `JsonValue`,
-`JsonStringEnumMemberName`, and `JsonConverter` for a static converter or
-`JsonStringEnumConverter`. Next: `JsonPolymorphic` and `JsonDerivedType`. Any other
-System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
+`JsonUnmappedMemberHandling`, `JsonExtensionData` with `JsonAny`,
+`JsonStringEnumMemberName`, `JsonPolymorphic` and `JsonDerivedType`, and `JsonConverter`
+for a static converter or `JsonStringEnumConverter`. Any other System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
+
+`JsonStringEnumConverter` stands for Odinson's own code: the generator puts the names,
+where each one ends, and the values into the program as constant data. Reading compares
+the name with those of the same length, and only what isn't found goes the long way:
+another case, white space, several names, a number. The spelling with escapes is worked
+out while building too.
+
+`JsonAny` is a struct around the value's own bytes. There is no table of what is inside,
+so reading one costs a check of its form and one copy, and a program that never uses it has
+none of its code. Wrong text in a string is found when the string is used, as in
+System.Text.Json. It is written like every other value, so white space goes and the same
+characters are escaped.
+
+A type with a list of derived types first looks for the member that says the type, on a copy
+of the reader. If it comes first, as it does in what Odinson and System.Text.Json write,
+that is one comparison. Then the listed type's own method reads the object from its start.
+The generator knows the whole list, so there is no table and no lookup by `Type`. A type
+that has no list and is in none has the same code as before.
 
 Naming is a setting of the type:
-`[Json(Naming = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,
-so it costs nothing at run time.
+`[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,
+so it costs nothing at run time. `UseStringEnumConverter = true` is the other one. As the
+option of that name in System.Text.Json, it comes before a converter on the enum and after
+one on the member.
 
 ## Errors
 
-The reader and writer work on spans, allocate nothing and never throw. The first
-error is kept as a state with its position, every later call returns at once, and the
+In generated code, the reader and writer work on spans, allocate nothing and never throw.
+The first error is kept as a state with its position, every later call returns at once, and the
 entry method throws one `JsonException`. It carries line, position and path. The path
 is found by scanning the document again up to the error, so reading pays nothing for
 it.
 
 A converter must not see made-up values after an error. The methods it calls, such as
 `reader.GetDecimal()`, therefore throw at once.
+
+## Converters
+
+A converter is a type with two static methods. `[JsonConverter]` names it, on a member or
+on the type of the value; the member's own comes first.
+
+```csharp
+[JsonConverter(typeof(CelsiusConverter))]
+public readonly record struct Celsius(double Degrees);
+
+public static class CelsiusConverter
+{
+    public static Celsius Read(ref JsonReader reader) => new(reader.GetDouble());
+
+    public static void Write(ref JsonWriter writer, Celsius value) => writer.WriteNumber(value.Degrees);
+}
+```
+
+The generated code calls them directly, so there is no object to create, no boxing and
+no virtual call. A converter for System.Text.Json has instance methods and other types for
+its reader and writer. Odinson can't call it, and says so when you build. One class can
+hold both kinds, because the methods don't get in each other's way.
+
+| | |
+| --- | --- |
+| The value's type | Exactly the type of the member. A converter for `T` also serves `T?` if `T` is a value type |
+| `null` | Handled before the converter for a class and for `T?`. A converter for a struct sees it, as in System.Text.Json |
+| Elements | A converter on a type also works in lists, dictionaries and other `[Json]` types |
+| Objects | `for (bool more = reader.EnterObject(); more; more = reader.NextProperty())`, with `GetPropertyName()` and then the value |
+| Arrays | The same with `EnterArray()` and `NextItem()` |
+| Nested `[Json]` types | `reader.GetValue<T>()` and `writer.WriteValue(value)` |
+| What it must do | Read exactly one value and write exactly one. Anything else is an error, so a wrong converter can't damage the document around it |
+| Its own errors | `throw new JsonException("…")`. Odinson adds line, position and path. Exceptions of other types pass through |
+
+The writer puts the commas. If writing fails, for example because a buffer is full, the
+writer's methods do nothing from then on and the call ends with the error. Only a value
+nested too deep throws at once, because a converter that follows a cycle would never end.
+
+A `[Json]` type can't have a converter itself: it has generated code already.
 
 ## Async
 
@@ -167,3 +223,19 @@ need, and with its cost in code for each type next to it.
 
 A feature that a type doesn't ask for adds no code. The library's parts are separate
 static methods, so a program without `decimal` has no decimal parser.
+
+## Versions
+
+From 1.0.0 on, Odinson follows [semantic versioning](https://semver.org). Within a major
+version:
+
+- A program or library that was built with an older version runs with a newer one, without
+  building it again. That includes the generated code inside it, so the library's members
+  for generated code, which editors hide, stay too. A test compares all of them with
+  [a list](../tests/Odinson.Tests/Compatibility/PublicApi.txt).
+- The same input is accepted, and the same JSON is written. A fix for something that differs
+  from this page or from System.Text.Json's defaults is not a breaking change.
+- The words of exception messages can change in any version. The exception's type, `Path`,
+  `LineNumber` and `BytePositionInLine` don't.
+- Generated code can change in any version. New errors and warnings of the compiler are only
+  for code that didn't work.

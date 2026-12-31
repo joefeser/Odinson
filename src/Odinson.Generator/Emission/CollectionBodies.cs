@@ -3,28 +3,12 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator.Emission;
 
-// Writes the methods for collections.
-internal sealed class CollectionEmitter(CodeWriter code, CollectionMethods collections, ValueReadEmitter reads, ValueWriteEmitter writes)
+// Writes what the methods for collections do.
+internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, ValueWriteEmitter writes) : IValueBodies
 {
     private const string Generic = "global::System.Collections.Generic";
 
-    public void Emit()
-    {
-        for (int i = 0; i < collections.Count; i++)
-        {
-            (ValueModel collection, string name) = collections[i];
-            code.Line();
-            code.Open($"private static {collection.TypeName} Read{name}(ref global::Odinson.JsonReader reader)");
-            EmitRead(collection);
-            code.Close();
-            code.Line();
-            code.Open($"private static void Write{name}(ref global::Odinson.JsonWriter writer, {collection.TypeName} values)");
-            EmitWrite(collection);
-            code.Close();
-        }
-    }
-
-    private void EmitRead(ValueModel collection)
+    public void EmitRead(ValueModel collection)
     {
         string element = collection.Element!.TypeName;
         string value = reads.Read(collection.Element);
@@ -50,7 +34,7 @@ internal sealed class CollectionEmitter(CodeWriter code, CollectionMethods colle
             case ValueKind.Dictionary:
                 code.Line($"var values = new {Generic}.Dictionary<{collection.Key!.TypeName}, {element}>();");
                 code.Open("for (bool more = reader.StartObject(); more; more = reader.NextMember())");
-                code.Line($"var key = {ValueReadEmitter.ReadKey(collection.Key)};");
+                code.Line($"var key = {reads.ReadKey(collection.Key)};");
                 code.Line($"values[key] = {value};");
                 code.Close();
                 code.Line();
@@ -62,7 +46,7 @@ internal sealed class CollectionEmitter(CodeWriter code, CollectionMethods colle
         code.Line("return values;");
     }
 
-    private void EmitWrite(ValueModel collection)
+    public void EmitWrite(ValueModel collection)
     {
         bool isDictionary = collection.Kind == ValueKind.Dictionary;
         code.Line($"if (!writer.PutStart((byte)'{(isDictionary ? '{' : '[')}'))");
@@ -93,6 +77,12 @@ internal sealed class CollectionEmitter(CodeWriter code, CollectionMethods colle
         {
             code.Line("writer.PutString(item.Key);");
             code.Line("writer.PutRaw(\":\"u8);");
+            return;
+        }
+
+        if (key.Kind == ValueKind.EnumKey)
+        {
+            writes.WritePresent(key, "item.Key");
             return;
         }
 

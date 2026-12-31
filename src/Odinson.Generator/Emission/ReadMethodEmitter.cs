@@ -4,21 +4,33 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator.Emission;
 
-// Writes ReadJson. A type with a plain constructor is made first and then filled. Otherwise the values wait in variables
+// Writes ReadJson, or ReadJsonMembers for a listed type, whose ReadJson finds out first which type comes. A type with a plain constructor is made first and then filled. Otherwise the values wait in variables
 // until all are read, and flags tell which ones came.
 internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values, TypeModel type)
 {
     private const string Failed = "if (reader.Failed)";
+    private const string ExtraMembers = "global::Odinson.Formats.JsonExtraMembers";
     private const string Nothing = "return default!;";
 
     private readonly bool _isMadeFirst = !type.HasConstructorParameters && !type.Members.Any(static member => member.Read == ReadMode.Initializer);
-    private readonly MemberVariables _variables = new(type.Members);
+    private readonly MemberVariables _variables = new(type.ExtraMembers is null ? type.Members : type.Members.Append(type.ExtraMembers));
+
+    // They only make a difference where an unknown member is not simply skipped.
+    private readonly string[] _unread = type.RejectsUnknownMembers || type.ExtraMembers is not null ? [.. type.UnreadNames] : [];
 
     public void Emit()
     {
         MemberModel[] members = [.. type.Members.Where(static member => member.Read != ReadMode.None)];
-        code.Line("/// <summary>Reads one value that is not null. After an error the result means nothing.</summary>");
-        code.Open($"public static {(type.HidesBaseMethods ? "new " : "")}{type.TypeName} ReadJson(ref global::Odinson.JsonReader reader)");
+        if (type.IsListed)
+        {
+            code.Open($"internal static {(type.HidesListedReading ? "new " : "")}{type.TypeName} ReadJsonMembers(ref global::Odinson.JsonReader reader, global::Odinson.Formats.JsonKind kind)");
+        }
+        else
+        {
+            code.Line("/// <summary>Reads one value that is not null. After an error the result means nothing.</summary>");
+            code.Open($"public static {(type.HidesBaseMethods ? "new " : "")}{type.TypeName} ReadJson(ref global::Odinson.JsonReader reader)");
+        }
+
         DeclareVariables(members);
         EmitLoop(members);
         EmitRequiredCheck(members);
@@ -26,6 +38,8 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Close();
         foreach (MemberModel member in members.Where(static member => member.InitOwner is not null))
             EmitInitSetter(member);
+        if (type.ExtraMembers is { InitOwner: not null } extra)
+            EmitInitSetter(extra);
     }
 
     private void DeclareVariables(MemberModel[] members)
@@ -39,41 +53,95 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             if (NeedsFlag(member))
                 code.Line($"bool {_variables.Flag(member)} = false;");
         }
+
+        if (type.ExtraMembers is not null)
+            code.Line("global::System.Collections.Generic.Dictionary<string, global::Odinson.JsonAny>? extra = null;");
     }
 
     private void EmitLoop(MemberModel[] members)
     {
         code.Open("for (bool more = reader.StartObject(); more; more = reader.NextMember())");
-        if (members.Length == 0)
+        if (members.Length + _unread.Length == 0 && type.ExtraMembers is null && !type.IsListed)
         {
             code.Line("reader.ReadName();");
         }
         else
         {
+            if (members.Length > 0)
+                EmitFirst(members[0]);
             code.Line("global::System.ReadOnlySpan<byte> name = reader.ReadName();");
-            code.Open("switch (name.Length)");
-            foreach (IGrouping<int, MemberModel> sameLength in members.GroupBy(static member => System.Text.Encoding.UTF8.GetByteCount(member.JsonName)).OrderBy(static group => group.Key))
+            if (members.Length > 0)
+                EmitSwitch(members);
+            foreach (string name in _unread)
+                EmitUnread(name);
+            if (type.IsListed)
             {
-                code.Line($"case {sameLength.Key}:");
-                code.Indent();
-                foreach (MemberModel member in sameLength)
-                    EmitMember(member);
-                code.Line("break;");
-                code.Unindent();
+                code.Line("if (kind.Skip(ref reader, name))");
+                code.Line("    continue;");
             }
-
-            code.Close();
         }
 
         code.Line();
-        code.Line(type.RejectsUnknownMembers ? "reader.FailUnknown();" : "reader.Skip();");
+        code.Line(type.RejectsUnknownMembers ? "reader.FailUnknown();"
+            : type.ExtraMembers is not null ? $"{ExtraMembers}.Read(ref reader, name, ref extra);"
+            : "reader.Skip();");
+        if (members.Length > 0)
+        {
+            code.Line("continue;");
+            EmitMembers(members);
+        }
+
         code.Close();
         code.Line();
     }
 
+    private void EmitSwitch(MemberModel[] members)
+    {
+        code.Open("switch (name.Length)");
+        foreach (IGrouping<int, MemberModel> sameLength in members.GroupBy(static member => System.Text.Encoding.UTF8.GetByteCount(member.JsonName)).OrderBy(static group => group.Key))
+        {
+            code.Line($"case {sameLength.Key}:");
+            code.Indent();
+            foreach (MemberModel member in sameLength)
+            {
+                code.Line($"if (global::System.MemoryExtensions.SequenceEqual(name, {Literals.Utf8(member.JsonName)}))");
+                code.Line($"    goto {_variables.Label(member)};");
+            }
+
+            code.Line("break;");
+            code.Unindent();
+        }
+
+        code.Close();
+    }
+
+    // Most documents have the members in the type's order and no spaces. So the first name is compared as it stands, and each
+    // member's code goes on into the next one's if its name follows. For everything else the loop finds the member by its name.
+    private void EmitFirst(MemberModel member)
+    {
+        code.Line($"if (reader.TryReadName({Literals.Utf8(Literals.Quote(member.JsonName))}))");
+        code.Line($"    goto {_variables.Label(member)};");
+        code.Line();
+    }
+
+    private void EmitMembers(MemberModel[] members)
+    {
+        for (int index = 0; index < members.Length; index++)
+        {
+            code.Line();
+            code.Line($"{_variables.Label(members[index])}:");
+            EmitMember(members[index]);
+            if (index + 1 < members.Length)
+            {
+                code.Line($"if (!reader.TryReadName({Literals.Utf8($",{Literals.Quote(members[index + 1].JsonName)}")}))");
+                code.Line("    continue;");
+            }
+        }
+    }
+
     private void EmitMember(MemberModel member)
     {
-        code.Open($"if (global::System.MemoryExtensions.SequenceEqual(name, {Literals.Utf8(member.JsonName)}))");
+        code.Open("");
         string value = values.Read(member.Value);
         if (!_isMadeFirst)
         {
@@ -94,9 +162,15 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
 
         if (NeedsFlag(member))
             code.Line($"{_variables.Flag(member)} = true;");
+        code.Close();
+    }
+
+    private void EmitUnread(string name)
+    {
+        code.Open($"if (global::System.MemoryExtensions.SequenceEqual(name, {Literals.Utf8(name)}))");
+        code.Line("reader.Skip();");
         code.Line("continue;");
         code.Close();
-        code.Line();
     }
 
     private void EmitRequiredCheck(MemberModel[] members)
@@ -112,6 +186,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
     {
         if (_isMadeFirst)
         {
+            EmitExtraMembers();
             code.Line("return result;");
             return;
         }
@@ -127,7 +202,21 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             code.Line($"    {Assign(member, _variables.Value(member))}");
         }
 
+        EmitExtraMembers();
         code.Line("return result;");
+    }
+
+    // The object keeps a dictionary that it made itself.
+    private void EmitExtraMembers()
+    {
+        if (type.ExtraMembers is not { } member)
+            return;
+        code.Open("if (extra is not null && !reader.Failed)");
+        code.Line($"if (result.{member.ClrName} is {{ }} present)");
+        code.Line($"    {ExtraMembers}.Add(extra, present);");
+        code.Line("else");
+        code.Line($"    {Assign(member, "extra")}");
+        code.Close();
     }
 
     // An init-only setter may only be called if its value came. An object initializer would always call it, and so

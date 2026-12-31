@@ -7,7 +7,8 @@
 | | |
 | --- | --- |
 | `[Json]` | On a `partial` class, record, struct or record struct: adds the methods below |
-| `[Json(Naming = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+| `[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+| `[Json(UseStringEnumConverter = true)]` | Writes the enums in its members by name. See [Enums by name](usage.md#enums-by-name) |
 
 `System.Text.Json.Serialization` has a class `JsonAttribute` too. The package makes `[Json]`
 mean Odinson's, also in a file that imports both. If C# still reports `CS0104`, both `using`
@@ -24,6 +25,12 @@ Attributes of `System.Text.Json.Serialization` that work:
 | `[JsonRequired]` | Property, field | An error if the document lacks it, like C#'s `required` |
 | `[JsonConstructor]` | Constructor | The one to call |
 | `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` | Type | A member that the type doesn't have is an error |
+| `[JsonConverter(typeof(MyConverter))]` | Type, property, field | [Your own format](usage.md#your-own-formats), with two static methods |
+| `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` | Enum, property, field | [Enums by name](usage.md#enums-by-name) |
+| `[JsonStringEnumMemberName("name")]` | Name of an enum | Its name in JSON |
+| `[JsonNumberHandling(...)]` | Type, property, field | [Numbers in strings](usage.md#numbers-in-strings) |
+| `[JsonDerivedType(typeof(Card), "card")]`, `[JsonPolymorphic(...)]` | Class | [Derived types](usage.md#derived-types) that a value may be of |
+| `[JsonExtensionData]` | Property, field | [Keeps the members that the type doesn't have](usage.md#json-you-dont-know) |
 
 Any other attribute of that namespace is a compiler error, never ignored.
 
@@ -67,13 +74,64 @@ System.Text.Json does it. The text is safe in HTML and any reader turns it back.
 `ReadJson` and `WriteJson(ref JsonWriter)` are what generated types call for each other. You
 don't need them.
 
+## JsonAny
+
+Any JSON value, with all the methods above and these:
+
+| | |
+| --- | --- |
+| `JsonValueKind Kind` | What it is. `Undefined` for `default(JsonAny)`, which holds nothing and can't be written |
+| `JsonAny this[string name]` | A property. Throws `KeyNotFoundException` if there is none |
+| `bool TryGetProperty(string name, out JsonAny value)` | The same without the exception. Of several with one name, the last |
+| `JsonAny this[int index]` | An item of an array |
+| `IEnumerable<JsonAny> Items` | All items of an array |
+| `IEnumerable<KeyValuePair<string, JsonAny>> Properties` | All properties of an object, in their order |
+| `GetString()`, `GetBoolean()`, `GetInt32()`, `GetInt64()`, `GetUInt64()`, `GetSingle()`, `GetDouble()`, `GetDecimal()` | The value. `GetString()` may return null |
+| `T? GetValue<T>()` | A value of a `[Json]` type |
+| `static JsonAny From(...)` | Makes one from a string, a `bool`, a number or a value of a `[Json]` type |
+| `string ToString()` | The text of a string, and the JSON of everything else as it stood in the document |
+
+If the value is of another kind, they throw a `JsonException`. Two values are equal if their
+JSON is the same to the last space.
+
+## In a converter
+
+[A converter](usage.md#your-own-formats) is a class or struct with these two methods, where `T`
+is the type of the member:
+
+```
+public static T Read(ref JsonReader reader)
+public static void Write(ref JsonWriter writer, T value)
+```
+
+| `JsonReader` | |
+| --- | --- |
+| `PeekValueKind()` | What comes next, without reading it |
+| `GetBoolean()`, `GetInt32()`, `GetInt64()`, `GetUInt64()`, `GetSingle()`, `GetDouble()`, `GetDecimal()` | One value of that type |
+| `GetString()` | A string, or null |
+| `TryGetNull()` | Reads `null` if it comes next, and says whether it did |
+| `EnterObject()`, `NextProperty()` | Whether the object has a first, and a next, property |
+| `GetPropertyName()` | The property's name in UTF-8. Its value comes next. Use the name before you read on |
+| `EnterArray()`, `NextItem()` | Whether the array has a first, and a next, element |
+| `GetValue<T>()` | A value of a type with `[Json]` |
+| `SkipValue()` | Passes over one value of any kind |
+
+| `JsonWriter` | |
+| --- | --- |
+| `WriteBoolean`, `WriteNumber`, `WriteString`, `WriteNull` | One value |
+| `WriteStartObject`, `WritePropertyName`, `WriteEndObject` | An object. After each name comes one value |
+| `WriteStartArray`, `WriteEndArray` | An array |
+| `WriteValue<T>(value)` | A value of a type with `[Json]` |
+
+The other public methods of both types are for the generated code.
+
 ## Compiler messages
 
 | | It means | What to do |
 | --- | --- | --- |
 | ODIN001 | The type with `[Json]`, or one around it, isn't `partial` | Add `partial` to the type that the message names |
-| ODIN002 | The type can't have `[Json]`: it is static, abstract, generic, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
-| ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else leave the member out with `[JsonIgnore]`, and add a property of a [supported type](usage.md#collections-and-dictionaries) that converts |
+| ODIN002 | The type can't have `[Json]`: it is static, generic, abstract without a list of derived types, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
+| ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else give the member [a converter](usage.md#your-own-formats) |
 | ODIN004 | An attribute isn't supported yet | Remove it. The message names it |
 | ODIN005 | There are several constructors, or none that is public | Mark one with `[JsonConstructor]`, or add one without parameters |
 | ODIN006 | A constructor parameter has no member with its name and type | Rename the parameter or the property, or give both the same type |
@@ -82,34 +140,7 @@ don't need them.
 | ODIN009 | Information, not an error: a collection without a setter is written, but not read | Add a setter or `init`. If it is meant to be so, `[JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]` ends the message |
 | ODIN010 | The project's C# is older than 13 | Set `<LangVersion>` to 13 or later, or remove it: .NET 10 projects have C# 14 |
 | ODIN011 | A `required` member has `[JsonIgnore]` | C# needs a value for it. Remove `required` or the attribute |
-
-A converting property, for a type that Odinson doesn't know:
-
-```csharp
-using System.Net;
-using System.Text.Json.Serialization;
-using Odinson;
-
-Server server = Server.FromJson("""{"Address":"10.0.0.1"}""")!;
-Console.WriteLine(server.Address!.AddressFamily);
-Console.WriteLine(server.ToJson());
-
-[Json]
-public partial class Server
-{
-    [JsonIgnore]
-    public IPAddress? Address { get; set; }
-
-    [JsonInclude, JsonPropertyName("Address")]
-    private string? AddressText
-    {
-        get => Address?.ToString();
-        set => Address = value is null ? null : IPAddress.Parse(value);
-    }
-}
-```
-
-```text
-InterNetwork
-{"Address":"10.0.0.1"}
-```
+| ODIN012 | The converter can't be used. The message says why | Give it [the two static methods](#in-a-converter), with exactly the type of the member |
+| ODIN013 | `[JsonNumberHandling]` is on a member that has no numbers | Remove it. On a type it is for all numbers in it |
+| ODIN014 | `[JsonExtensionData]` is on a member that can't be used for it. The message says why | Make it a `Dictionary<string, JsonAny>` with a getter and a setter |
+| ODIN015 | The list of derived types can't be used. The message says why | Each type in it derives from the class with the list, has `[Json]`, isn't abstract and has a name of its own |

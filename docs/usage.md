@@ -17,7 +17,10 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Names](#names) · [Leaving members out](#leaving-members-out) ·
 [Constructors, required and init](#constructors-required-and-init) ·
 [Null and missing members](#null-and-missing-members) ·
-[Collections](#collections-and-dictionaries) · [Nested types](#nested-types-and-base-classes) ·
+[Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
+[Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
+[JSON you don't know](#json-you-dont-know) ·
+[Nested types](#nested-types-and-base-classes) · [Derived types](#derived-types) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
 
@@ -243,8 +246,8 @@ methods take, is part of .NET 10.
 
 ## Names
 
-Names are compared and written exactly as you wrote them. `Naming` changes them for a whole
-type, and `[JsonPropertyName]` for one member. It comes from
+Names are compared and written exactly as you wrote them. `PropertyNamingPolicy` changes
+them for a whole type, and `[JsonPropertyName]` for one member. It comes from
 `System.Text.Json.Serialization`, like all other attributes on this page except `[Json]`.
 
 ```csharp
@@ -253,7 +256,7 @@ using Odinson;
 
 Console.WriteLine(new User { FirstName = "Ada", Id = 1 }.ToJson());
 
-[Json(Naming = JsonKnownNamingPolicy.SnakeCaseLower)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 public partial class User
 {
     public string? FirstName { get; set; }
@@ -268,7 +271,7 @@ public partial class User
 {"_id":1,"first_name":"Ada"}
 ```
 
-`Naming` can be `CamelCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower` or
+`PropertyNamingPolicy` can be `CamelCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower` or
 `KebabCaseUpper`. It counts for the type itself, not for the types of its members: give those
 their own.
 
@@ -458,18 +461,293 @@ What a member can be:
 
 | Kind | Types |
 | --- | --- |
-| Values | `bool`, `char`, `string`, all integers from `sbyte` to `ulong`, `float`, `double`, `decimal`, enums (as numbers) |
+| Values | `bool`, `char`, `string`, all integers from `sbyte` to `ulong`, `float`, `double`, `decimal`, enums (as numbers, or [by name](#enums-by-name)) |
 | Of the system | `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Uri`, `Version`, `byte[]` (as Base64) |
 | Collections | `T[]`, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>` |
-| Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string or an integer as the key |
+| Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string, an integer or an enum as the key |
 | Nullable values | `T?` of every value type here |
-| Your own | Types with `[Json]` |
+| Your own | Types with `[Json]`, and types with [a converter](#your-own-formats) |
 
 They nest as deep as you like: a `Dictionary<string, List<Item[]>>` is fine. For anything
 else the compiler reports [ODIN003](reference.md#compiler-messages).
 
 A collection needs a setter to be read. If a property only has `{ get; } = []`, it is written
 but not filled, and [ODIN009](reference.md#compiler-messages) tells you so.
+
+## Your own formats
+
+A converter reads and writes a type the way you want. It is a class with two static methods:
+
+```csharp
+using System.Net;
+using System.Text.Json.Serialization;
+using Odinson;
+
+Weather weather = Weather.FromJson("""{"Station":"10.0.0.1","Now":-3.5,"Low":null}""")!;
+Console.WriteLine(weather.Station.AddressFamily);
+Console.WriteLine(weather.Now.Degrees);
+Console.WriteLine(weather.ToJson());
+
+[Json]
+public partial record Weather(
+    [property: JsonConverter(typeof(AddressConverter))] IPAddress Station,
+    Celsius Now,
+    Celsius? Low);
+
+[JsonConverter(typeof(CelsiusConverter))]
+public readonly record struct Celsius(double Degrees);
+
+public static class CelsiusConverter
+{
+    public static Celsius Read(ref JsonReader reader) => new(reader.GetDouble());
+
+    public static void Write(ref JsonWriter writer, Celsius value) => writer.WriteNumber(value.Degrees);
+}
+
+public static class AddressConverter
+{
+    public static IPAddress? Read(ref JsonReader reader) =>
+        IPAddress.TryParse(reader.GetString(), out IPAddress? address) ? address : throw new FormatException("This is not an address.");
+
+    public static void Write(ref JsonWriter writer, IPAddress value) => writer.WriteString(value.ToString());
+}
+```
+
+```text
+InterNetwork
+-3.5
+{"Station":"10.0.0.1","Now":-3.5,"Low":null}
+```
+
+Put `[JsonConverter]` on your type, and it counts everywhere: in lists, in dictionaries and in
+every type with `[Json]`. Or put it on one member, for a type from another library or for a
+second format. The member's own comes first.
+
+You don't write commas, and `null` never reaches the converter of a class or of `Celsius?`.
+The generated code calls the two methods directly, so your format is as fast as a built-in
+one.
+
+### Objects and arrays
+
+`EnterObject` and `NextProperty` go through an object, `EnterArray` and `NextItem` through an
+array. Each says whether there is something to read:
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Odinson;
+
+Drawing drawing = Drawing.FromJson("""{"Path":{"closed":true,"xy":[0,0,3,4],"by":"me"}}""")!;
+Console.WriteLine(drawing.Path!.Points.Count);
+Console.WriteLine(drawing.ToJson());
+
+try
+{
+    Drawing.FromJson("""{"Path":{"xy":[0,0,3]}}""");
+}
+catch (JsonException error)
+{
+    Console.WriteLine(error.Message);
+}
+
+[Json]
+public partial record Drawing(Outline? Path);
+
+[JsonConverter(typeof(OutlineConverter))]
+public sealed record Outline(List<(int X, int Y)> Points, bool Closed);
+
+public static class OutlineConverter
+{
+    public static Outline Read(ref JsonReader reader)
+    {
+        List<(int, int)> points = [];
+        bool closed = false;
+        for (bool more = reader.EnterObject(); more; more = reader.NextProperty())
+        {
+            ReadOnlySpan<byte> name = reader.GetPropertyName();
+            if (name.SequenceEqual("xy"u8))
+            {
+                for (bool next = reader.EnterArray(); next; next = reader.NextItem())
+                {
+                    int x = reader.GetInt32();
+                    if (!reader.NextItem()) throw new JsonException("A point has two numbers.");
+                    points.Add((x, reader.GetInt32()));
+                }
+            }
+            else if (name.SequenceEqual("closed"u8)) closed = reader.GetBoolean();
+            else reader.SkipValue();
+        }
+        return new(points, closed);
+    }
+
+    public static void Write(ref JsonWriter writer, Outline value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("closed");
+        writer.WriteBoolean(value.Closed);
+        writer.WritePropertyName("xy");
+        writer.WriteStartArray();
+        foreach ((int x, int y) in value.Points)
+        {
+            writer.WriteNumber(x);
+            writer.WriteNumber(y);
+        }
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+}
+```
+
+```text
+2
+{"Path":{"closed":true,"xy":[0,0,3,4]}}
+A point has two numbers. Path: $.Path | LineNumber: 0 | BytePositionInLine: 8.
+```
+
+A converter must read exactly one value, so `SkipValue` what you don't need. Throw a
+`JsonException` for a value you can't use: Odinson adds where it was. For a value of a type
+with `[Json]`, call `reader.GetValue<Order>()` and `writer.WriteValue(order)`.
+[The reference](reference.md#in-a-converter) lists all methods.
+
+## Enums by name
+
+An enum is a number in JSON. `JsonStringEnumConverter` makes it a name:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Ticket ticket = Ticket.FromJson("""{"Status":"in progress","Labels":"Bug, Urgent","Due":{"Monday":2}}""")!;
+Console.WriteLine(ticket.Status);
+Console.WriteLine(ticket.ToJson());
+Console.WriteLine(Ticket.FromJson("""{"Status":"CLOSED"}""")!.Status);
+
+[Json]
+public partial record Ticket(Status Status, Labels Labels, Dictionary<DayOfWeek, int>? Due);
+
+[JsonConverter(typeof(JsonStringEnumConverter<Status>))]
+public enum Status
+{
+    Open,
+    [JsonStringEnumMemberName("in progress")]
+    InProgress,
+    Closed,
+}
+
+[Flags, JsonConverter(typeof(JsonStringEnumConverter<Labels>))]
+public enum Labels
+{
+    None = 0,
+    Bug = 1,
+    Urgent = 2,
+}
+```
+
+```text
+InProgress
+{"Status":"in progress","Labels":"Bug, Urgent","Due":{"Monday":2}}
+Closed
+```
+
+Put it on the enum, or on one member for an enum from a library. For all enums in a type's
+members, set it on the type: `[Json(UseStringEnumConverter = true)]`. Only a converter on the
+member itself comes before that. As in System.Text.Json:
+
+- A name is found in any case. One from `[JsonStringEnumMemberName]` must match exactly.
+- Numbers are read too, and a value without a name is written as its number.
+- Keys of dictionaries are always names, with or without the attribute.
+
+The names become part of your program when you build, so nothing looks them up at run time.
+
+## Numbers in strings
+
+`[JsonNumberHandling]` reads or writes numbers in quotes. Put it on a type for all its numbers,
+or on one member:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Quote quote = Quote.FromJson("""{"Id":"9007199254740993","Prices":["1.5",2],"Change":"NaN"}""")!;
+Console.WriteLine(quote.Id);
+Console.WriteLine(quote.ToJson());
+
+[Json]
+[JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+public partial class Quote
+{
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
+    public long Id { get; set; }
+
+    public List<decimal> Prices { get; set; } = [];
+
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
+    public double Change { get; set; }
+}
+```
+
+```text
+9007199254740993
+{"Id":"9007199254740993","Prices":[1.5,2],"Change":"NaN"}
+```
+
+It reaches the numbers in a list, a set, an array or a dictionary's values, but not those in a
+list of lists. A nested type has its own.
+
+## JSON you don't know
+
+`JsonAny` holds any JSON value. Use it as a member, or read a whole document into it:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+JsonAny value = JsonAny.FromJson("""{"user":{"name":"Ada","tags":["a","b"]},"score":1.50}""");
+Console.WriteLine(value["user"]["name"].GetString());
+Console.WriteLine(value["score"].GetDecimal());
+foreach (JsonAny tag in value["user"]["tags"].Items)
+    Console.WriteLine(tag);
+if (!value.TryGetProperty("missing", out _))
+    Console.WriteLine("not there");
+
+Device device = Device.FromJson("""{"Name":"lamp","color":"red","level":{"max":5}}""")!;
+Console.WriteLine(device.Others!["level"]["max"].GetInt32());
+device.Others["on"] = JsonAny.From(true);
+Console.WriteLine(device.ToJson());
+
+[Json]
+public partial class Device
+{
+    public string Name { get; set; } = "";
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonAny>? Others { get; set; }
+}
+```
+
+```text
+Ada
+1.50
+a
+b
+not there
+5
+{"Name":"lamp","color":"red","level":{"max":5},"on":true}
+```
+
+- `Kind` says what it is. `Items` and `Properties` list what is inside.
+- The `Get` methods throw a `JsonException` if the value is something else.
+- `GetValue<Order>()` reads one of your own types from it, and `JsonAny.From(order)` does the
+  opposite.
+- It has all the methods that `[Json]` gives your types, so you can read a long stream of
+  unknown JSON lines too.
+
+A `JsonAny` is a copy of its own piece of the JSON, and what you take out of it is a part of
+that copy. A property is found by reading from the start, so keep the ones you need again. If you
+know what comes, use a `[Json]` type: it reads everything once and looks nothing up.
+
+With `[JsonExtensionData]` the members that your type doesn't know are kept, and written again
+after the others.
 
 ## Nested types and base classes
 
@@ -503,9 +781,52 @@ tests
 {"Doors":5,"Wheels":4}
 ```
 
-Generic types can't have `[Json]`, and a member is read and written as its declared type, not
-as a derived type that it may hold. More than 64 levels of nesting are an error, which is also
+Generic types can't have `[Json]`, and a member is read and written as its declared type, unless
+that type [lists its derived types](#derived-types). More than 64 levels of nesting are an error, which is also
 how an object ends that contains itself.
+
+## Derived types
+
+List the types that a value may be of on their base class. JSON then says which one it is:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Payment payment = Payment.FromJson("""{"Amount":9.5,"Last4":"4242","$type":"card"}""")!;
+Console.WriteLine(payment);
+
+payment = new Transfer(20, "NL01");
+Console.WriteLine(payment.ToJson());
+
+[Json]
+[JsonDerivedType(typeof(Card), "card")]
+[JsonDerivedType(typeof(Transfer), "transfer")]
+public abstract partial record Payment(decimal Amount);
+
+[Json]
+public partial record Card(decimal Amount, string Last4) : Payment(Amount);
+
+[Json]
+public partial record Transfer(decimal Amount, string Iban) : Payment(Amount);
+```
+
+```text
+Card { Amount = 9.5, Last4 = 4242 }
+{"$type":"transfer","Iban":"NL01","Amount":20}
+```
+
+- `$type` may stand anywhere in the object. It is written first, and reading is fastest if it
+  comes first.
+- The derived types need `[Json]` too. They are only written with `$type` where the declared
+  type is the one with the list: a `List<Payment>` has it, a `List<Card>` hasn't.
+- A name can also be a number: `[JsonDerivedType(typeof(Card), 1)]`. Without a name the type
+  is written, but never read.
+- A name that isn't in the list is an error, and so is writing an object of a type that isn't.
+- `[JsonPolymorphic]` changes that: `TypeDiscriminatorPropertyName` is another name for
+  `$type`, `IgnoreUnrecognizedTypeDiscriminators` reads an unknown name as the base type, and
+  `UnknownDerivedTypeHandling` writes an object that isn't listed as the base type or as the
+  nearest one that is.
 
 ## Errors
 

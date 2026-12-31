@@ -15,5 +15,7 @@ internal enum JsonError
     NumberOutOfRange,
     InvalidValue,
     UnknownMember,
-    MissingMembers,
+
+    // A JsonFault says which one.
+    Other,
 }

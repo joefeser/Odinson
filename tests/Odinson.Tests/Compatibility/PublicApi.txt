@@ -1,0 +1,205 @@
+hidden static class Odinson.Documents.JsonElements
+  static T?[]? ReadArray<T>(ReadOnlySpan<Byte> utf8Json) where T : IJson<T>
+  static IAsyncEnumerable<T?> ReadArrayAsync<T>(Stream utf8Json, CancellationToken cancellationToken) where T : IJson<T>
+  static IAsyncEnumerable<T?> ReadLinesAsync<T>(Stream utf8Json, CancellationToken cancellationToken) where T : IJson<T>
+  static ValueTask WriteArrayAsync<T>(Stream output, IAsyncEnumerable<T?> values, CancellationToken cancellationToken) where T : IJson<T>
+  static ValueTask WriteLinesAsync<T>(Stream output, IAsyncEnumerable<T?> values, CancellationToken cancellationToken) where T : IJson<T>
+hidden static class Odinson.Documents.JsonSource
+  static T? Read<T>(in ReadOnlySequence<Byte> utf8Json) where T : IJson<T>
+  static T? Read<T>(Stream utf8Json) where T : IJson<T>
+  static T? Read<T>(ReadOnlySpan<Byte> utf8Json) where T : IJson<T>
+  static T? Read<T>(String json) where T : IJson<T>
+  static ValueTask<T?> ReadAsync<T>(PipeReader utf8Json, CancellationToken cancellationToken) where T : IJson<T>
+  static ValueTask<T?> ReadAsync<T>(Stream utf8Json, CancellationToken cancellationToken) where T : IJson<T>
+hidden static class Odinson.Documents.JsonTarget
+  static Byte[] ToBytes<T>(T value) where T : IJson<T>
+  static String ToText<T>(T value) where T : IJson<T>
+  static Boolean TryWrite<T>(T value, Span<Byte> destination, out Int32 bytesWritten) where T : IJson<T>
+  static Void Write<T>(T value, IBufferWriter<Byte> output) where T : IJson<T>
+  static Void Write<T>(T value, Stream output) where T : IJson<T>
+  static ValueTask WriteAsync<T>(T value, PipeWriter output, CancellationToken cancellationToken) where T : IJson<T>
+  static ValueTask WriteAsync<T>(T value, Stream output, CancellationToken cancellationToken) where T : IJson<T>
+hidden readonly struct Odinson.Formats.JsonConverterCall
+hidden static class Odinson.Formats.JsonEnum
+  static Void Put(ref JsonWriter writer, UInt64 value, scoped JsonEnumNames names)
+  static Void PutKey(ref JsonWriter writer, UInt64 value, scoped JsonEnumNames names)
+  static UInt64 Read(ref JsonReader reader, scoped JsonEnumNames names)
+  static UInt64 ReadKey(ref JsonReader reader, scoped JsonEnumNames names)
+hidden readonly ref struct Odinson.Formats.JsonEnumNames
+  new(ReadOnlySpan<Byte> text, ReadOnlySpan<Int32> ends, ReadOnlySpan<UInt64> values, UInt64 maximum, Boolean isSigned, Boolean canCombine)
+hidden static class Odinson.Formats.JsonExtraMembers
+  static Void Add(Dictionary<String, JsonAny> members, IDictionary<String, JsonAny> present)
+  static Void Read(ref JsonReader reader, scoped ReadOnlySpan<Byte> name, ref Dictionary<String, JsonAny>? members)
+  static Void Write(ref JsonWriter writer, IEnumerable<KeyValuePair<String, JsonAny>>? members, Boolean isFirst)
+hidden static class Odinson.Formats.JsonFormat
+  static Void PutBytes(ref JsonWriter writer, scoped ReadOnlySpan<Byte> value)
+  static Void PutChar(ref JsonWriter writer, Char value)
+  static Void PutDateOnly(ref JsonWriter writer, DateOnly value)
+  static Void PutDateTime(ref JsonWriter writer, DateTime value)
+  static Void PutDateTimeOffset(ref JsonWriter writer, DateTimeOffset value)
+  static Void PutGuid(ref JsonWriter writer, Guid value)
+  static Void PutTimeOnly(ref JsonWriter writer, TimeOnly value)
+  static Void PutTimeSpan(ref JsonWriter writer, TimeSpan value)
+  static Byte[] ReadBytes(ref JsonReader reader)
+  static Char ReadChar(ref JsonReader reader)
+  static DateOnly ReadDateOnly(ref JsonReader reader)
+  static DateTime ReadDateTime(ref JsonReader reader)
+  static DateTimeOffset ReadDateTimeOffset(ref JsonReader reader)
+  static Guid ReadGuid(ref JsonReader reader)
+  static TimeOnly ReadTimeOnly(ref JsonReader reader)
+  static TimeSpan ReadTimeSpan(ref JsonReader reader)
+  static Uri? ReadUri(ref JsonReader reader)
+  static Version? ReadVersion(ref JsonReader reader)
+hidden ref struct Odinson.Formats.JsonKind
+  new(ReadOnlySpan<Byte> name)
+  static ReadOnlySpan<Byte> Find(scoped ref JsonReader reader, scoped ReadOnlySpan<Byte> name)
+  Boolean Skip(ref JsonReader reader, scoped ReadOnlySpan<Byte> name)
+hidden static class Odinson.Formats.JsonNumber
+  static Void PutDecimal(ref JsonWriter writer, Decimal value)
+  static Void PutDouble(ref JsonWriter writer, Double value, Boolean inString)
+  static Void PutSigned(ref JsonWriter writer, Int64 value)
+  static Void PutSingle(ref JsonWriter writer, Single value, Boolean inString)
+  static Void PutUnsigned(ref JsonWriter writer, UInt64 value)
+  static Decimal ReadDecimal(ref JsonReader reader)
+  static Double ReadDouble(ref JsonReader reader, Boolean anyNumber)
+  static Int64 ReadSigned(ref JsonReader reader, Int64 maximum)
+  static Single ReadSingle(ref JsonReader reader, Boolean anyNumber)
+  static UInt64 ReadUnsigned(ref JsonReader reader, UInt64 maximum)
+interface Odinson.IJson<TSelf> where TSelf : IJson<TSelf>
+  static abstract TSelf ReadJson(ref JsonReader reader)
+  abstract Void WriteJson(ref JsonWriter writer)
+readonly struct Odinson.JsonAny : IEquatable<JsonAny>, IJson<JsonAny>
+  Boolean Equals(JsonAny other)
+  virtual Boolean Equals(Object? obj)
+  static JsonAny From(Boolean value)
+  static JsonAny From(Double value)
+  static JsonAny From(Int64 value)
+  static JsonAny From(Decimal value)
+  static JsonAny From(String? value)
+  static JsonAny From(UInt64 value)
+  static JsonAny From<T>(T? value) where T : IJson<T>
+  static JsonAny FromJson(in ReadOnlySequence<Byte> utf8Json)
+  static JsonAny FromJson(Stream utf8Json)
+  static JsonAny FromJson(ReadOnlyMemory<Byte> utf8Json)
+  static JsonAny FromJson(ReadOnlySpan<Byte> utf8Json)
+  static JsonAny FromJson(String json)
+  static JsonAny[]? FromJsonArray(ReadOnlySpan<Byte> utf8Json)
+  static IAsyncEnumerable<JsonAny> FromJsonArrayAsync(Stream utf8Json, CancellationToken cancellationToken = default)
+  static ValueTask<JsonAny> FromJsonAsync(PipeReader utf8Json, CancellationToken cancellationToken = default)
+  static ValueTask<JsonAny> FromJsonAsync(Stream utf8Json, CancellationToken cancellationToken = default)
+  static IAsyncEnumerable<JsonAny> FromJsonLinesAsync(Stream utf8Json, CancellationToken cancellationToken = default)
+  Boolean GetBoolean()
+  Decimal GetDecimal()
+  Double GetDouble()
+  virtual Int32 GetHashCode()
+  Int32 GetInt32()
+  Int64 GetInt64()
+  Single GetSingle()
+  String? GetString()
+  UInt64 GetUInt64()
+  T? GetValue<T>() where T : IJson<T>
+  JsonAny this[Int32 index] { get; }
+  JsonAny this[String name] { get; }
+  IEnumerable<JsonAny> Items { get; }
+  JsonValueKind Kind { get; }
+  IEnumerable<KeyValuePair<String, JsonAny>> Properties { get; }
+  static JsonAny ReadJson(ref JsonReader reader)
+  String ToJson()
+  Byte[] ToJsonUtf8Bytes()
+  virtual String ToString()
+  Boolean TryGetProperty(String name, out JsonAny value)
+  Boolean TryWriteJson(Span<Byte> destination, out Int32 bytesWritten)
+  Void WriteJson(ref JsonWriter writer)
+  Void WriteJson(IBufferWriter<Byte> output)
+  Void WriteJson(Stream output)
+  static ValueTask WriteJsonArrayAsync(Stream output, IAsyncEnumerable<JsonAny> values, CancellationToken cancellationToken = default)
+  ValueTask WriteJsonAsync(PipeWriter output, CancellationToken cancellationToken = default)
+  ValueTask WriteJsonAsync(Stream output, CancellationToken cancellationToken = default)
+  static ValueTask WriteJsonLinesAsync(Stream output, IAsyncEnumerable<JsonAny> values, CancellationToken cancellationToken = default)
+sealed class Odinson.JsonAttribute : Attribute
+  new()
+  JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
+  Boolean UseStringEnumConverter { get; set; }
+ref struct Odinson.JsonReader
+  new(ReadOnlySpan<Byte> utf8Json)
+  hidden readonly Boolean CanLocate(JsonException error)
+  hidden Void End()
+  hidden Void EndConverter(JsonConverterCall call)
+  Boolean EnterArray()
+  Boolean EnterObject()
+  hidden Void FailConverter(JsonConverterCall call, JsonException error)
+  hidden Void FailKind(scoped ReadOnlySpan<Byte> kind)
+  hidden Void FailMissing(params scoped ReadOnlySpan<String?> names)
+  hidden Void FailNoKind()
+  hidden Void FailUnknown()
+  hidden readonly Boolean Failed { get; }
+  Boolean GetBoolean()
+  Decimal GetDecimal()
+  Double GetDouble()
+  Int32 GetInt32()
+  Int64 GetInt64()
+  ReadOnlySpan<Byte> GetPropertyName()
+  Single GetSingle()
+  String? GetString()
+  UInt64 GetUInt64()
+  T? GetValue<T>() where T : IJson<T>
+  hidden Boolean NextElement()
+  Boolean NextItem()
+  hidden Boolean NextMember()
+  Boolean NextProperty()
+  JsonValueKind PeekValueKind()
+  hidden Boolean ReadBoolean()
+  hidden Decimal ReadDecimal()
+  hidden Double ReadDouble()
+  hidden String ReadKey()
+  hidden ReadOnlySpan<Byte> ReadName()
+  hidden Int64 ReadSigned(Int64 maximum)
+  hidden Int64 ReadSignedKey(Int64 maximum)
+  hidden Single ReadSingle()
+  hidden String ReadString()
+  hidden String? ReadStringOrNull()
+  hidden UInt64 ReadUnsigned(UInt64 maximum)
+  hidden UInt64 ReadUnsignedKey(UInt64 maximum)
+  hidden Void Skip()
+  Void SkipValue()
+  hidden Boolean StartArray()
+  hidden JsonConverterCall StartConverter()
+  hidden Boolean StartObject()
+  hidden readonly Void ThrowIfFailed()
+  Boolean TryGetNull()
+  hidden Boolean TryReadName(ReadOnlySpan<Byte> name)
+  hidden Boolean TryReadNull()
+ref struct Odinson.JsonWriter
+  new(IBufferWriter<Byte> output)
+  new(Span<Byte> destination)
+  hidden Void End()
+  hidden Void EndConverter(JsonConverterCall call)
+  hidden Void FailKind()
+  hidden Void PutBoolean(Boolean value)
+  hidden Void PutDecimal(Decimal value)
+  hidden Void PutDouble(Double value)
+  hidden Void PutEnd(Byte close)
+  hidden Void PutRaw(scoped ReadOnlySpan<Byte> json)
+  hidden Void PutSigned(Int64 value)
+  hidden Void PutSingle(Single value)
+  hidden Boolean PutStart(Byte open)
+  hidden Void PutString(scoped ReadOnlySpan<Char> text)
+  hidden Void PutStringOrNull(String? text)
+  hidden Void PutUnsigned(UInt64 value)
+  hidden JsonConverterCall StartConverter()
+  hidden readonly Boolean TryEnd(out Int32 bytesWritten)
+  Void WriteBoolean(Boolean value)
+  Void WriteEndArray()
+  Void WriteEndObject()
+  Void WriteNull()
+  Void WriteNumber(Double value)
+  Void WriteNumber(Int64 value)
+  Void WriteNumber(Single value)
+  Void WriteNumber(Decimal value)
+  Void WriteNumber(UInt64 value)
+  Void WritePropertyName(scoped ReadOnlySpan<Char> name)
+  Void WriteStartArray()
+  Void WriteStartObject()
+  Void WriteString(scoped ReadOnlySpan<Char> value)
+  Void WriteString(String? value)
+  Void WriteValue<T>(T? value) where T : IJson<T>

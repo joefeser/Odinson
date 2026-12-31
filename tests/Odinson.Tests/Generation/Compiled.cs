@@ -20,6 +20,8 @@ internal sealed class Compiled
         global using System.Threading.Tasks;
         global using System.Text.Json.Serialization;
         global using JsonAttribute = Odinson.JsonAttribute;
+        global using JsonReader = Odinson.JsonReader;
+        global using JsonWriter = Odinson.JsonWriter;
         """;
 
     private static readonly ImmutableArray<MetadataReference> References =
@@ -43,6 +45,9 @@ internal sealed class Compiled
         : this(source, LanguageVersion.CSharp14, Usings, more)
     {
     }
+
+    // As in a project without implicit usings: the package's own alias, and what the source itself imports.
+    public static Compiled OnItsOwn(string source) => new(source, LanguageVersion.CSharp14, ["global using JsonAttribute = Odinson.JsonAttribute;"]);
 
     private Compiled(string source, LanguageVersion version, params string[] others)
     {

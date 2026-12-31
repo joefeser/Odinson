@@ -49,10 +49,14 @@ True
 | `JsonSerializer.SerializeAsync(stream, orders)` for a list or an `IAsyncEnumerable` | `Order.WriteJsonArrayAsync(stream, orders)`, with `orders.ToAsyncEnumerable()` for a list |
 | `JsonSerializer.Serialize(utf8JsonWriter, order)` | `order.WriteJson(buffer)`, with the buffer that the writer had |
 | `JsonSerializerContext` and `[JsonSerializable]` | Nothing |
+| `class XConverter : JsonConverter<X>` | [A class with two static methods](usage.md#your-own-formats) |
+| `JsonElement`, `JsonDocument` | [`JsonAny`](usage.md#json-you-dont-know). There is nothing to dispose |
+| `JsonNode`, to change a document | A `[Json]` type with `[JsonExtensionData]` |
 
 | Option | Odinson |
 | --- | --- |
-| `PropertyNamingPolicy` | `[Json(Naming = …)]` on the type |
+| `PropertyNamingPolicy` | `[Json(PropertyNamingPolicy = …)]` on the type |
+| `UseStringEnumConverter`, or a `JsonStringEnumConverter` in `Converters` | `[Json(UseStringEnumConverter = true)]` on the type |
 | `DefaultIgnoreCondition` | `[JsonIgnore(Condition = …)]` on the members |
 | `UnmappedMemberHandling` | `[JsonUnmappedMemberHandling]` on the type |
 | `IncludeFields` | `[JsonInclude]` on the fields |
@@ -62,7 +66,7 @@ True
 ## What is different
 
 - **You mark types, so they must be yours.** For a type from another library, write your own
-  with the same members, or [a property that converts](reference.md#compiler-messages).
+  with the same members, or [a converter](usage.md#your-own-formats).
 - **A type is read and written as it is declared.** Generic methods that serialize any `T`,
   `object` members and types known only at run time stay with System.Text.Json.
 - **A single huge object needs more memory.** `FromJsonAsync` has the whole document in memory
@@ -71,12 +75,11 @@ True
 - **JSON lines need white space between values.** `1 2` is two values, `nullnull` is an error.
 - **A collection without a setter** isn't filled by either library. Odinson says so when you
   build.
+- **An enum with two names for one value**, from a library: when you build, only the alphabetical
+  order of the names is known, so `HttpStatusCode` 300 is written as `Ambiguous` and not as
+  `MultipleChoices`. Both are read. In your own enums the first one counts, in both libraries.
+- **Enum converters with settings**, such as a naming policy: use `[JsonStringEnumMemberName]`.
+- **`$type` may stand anywhere**, as with `AllowOutOfOrderMetadataProperties`. Other names that
+  begin with `$` are ordinary unknown members, not errors. Interfaces can't have a list of
+  derived types.
 - **Messages of exceptions** have other words. Path, line and position are the same.
-
-## What isn't there yet
-
-Your own converters, enums by name, numbers in strings (`[JsonNumberHandling]`), free-form
-JSON (`JsonElement`, `JsonNode`), `[JsonExtensionData]` and polymorphism
-(`[JsonPolymorphic]`, `[JsonDerivedType]`). They are
-[planned in about this order](../README.md#coming). Until then a type that asks for one gets a
-compiler error, so you find out before you ship.
