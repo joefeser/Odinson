@@ -296,9 +296,8 @@ public ref struct JsonWriter
     {
         if (_error != JsonWriteError.None)
             JsonWriteErrors.Throw(_error);
-        _output?.Advance(_position);
+        HandOver();
         _buffer = default;
-        _position = 0;
     }
 
     /// <summary>The number of bytes written into a buffer that does not grow. False if it was too small.</summary>
@@ -358,10 +357,17 @@ public ref struct JsonWriter
             return false;
         }
 
-        _output.Advance(_position);
+        HandOver();
         _buffer = _output.GetSpan(Math.Max(length, SmallestRequest));
-        _position = 0;
         return true;
+    }
+
+    // Some outputs take nothing back, not even no bytes, before they have handed out a buffer.
+    private void HandOver()
+    {
+        if (_position > 0)
+            _output?.Advance(_position);
+        _position = 0;
     }
 
     // Without a buffer every further call stops at once.

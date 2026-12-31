@@ -121,6 +121,7 @@ public sealed class SharedBufferTests
 
     private static void AssertClean(Action run)
     {
+        ForEachSize(Clear<byte>, Clear<char>);
         try
         {
             run();
@@ -129,24 +130,48 @@ public sealed class SharedBufferTests
         {
         }
 
+        ForEachSize(static size => AssertNoneHolds("horse battery"u8, size), static size => AssertNoneHolds("horse battery".AsSpan(), size));
+    }
+
+    private static void ForEachSize(Action<int> bytes, Action<int> characters)
+    {
         for (int size = 16; size <= 1 << 20; size *= 2)
         {
-            AssertNoneHolds("horse battery"u8, size);
-            AssertNoneHolds("horse battery".AsSpan(), size);
+            bytes(size);
+            characters(size);
         }
     }
 
-    // Rents more buffers than one thread keeps for itself. Nothing here may use the pool otherwise, as LINQ does.
+    // A pool without a buffer makes a new one and doesn't clear it. Then it can hold a string that is no longer in use.
+    private static void Clear<T>(int size)
+    {
+        T[][] rented = Rent<T>(size);
+        foreach (T[] buffer in rented)
+            Array.Clear(buffer);
+        Return(rented);
+    }
+
+    // Nothing here may use the pool otherwise, as LINQ does.
     private static void AssertNoneHolds<T>(ReadOnlySpan<T> secret, int size)
         where T : IEquatable<T>
     {
+        T[][] rented = Rent<T>(size);
+        foreach (T[] buffer in rented)
+            Assert.True(buffer.AsSpan().IndexOf(secret) < 0, $"A buffer of {buffer.Length} {typeof(T).Name}s holds the secret.");
+        Return(rented);
+    }
+
+    // More than one thread keeps for itself.
+    private static T[][] Rent<T>(int size)
+    {
         var rented = new T[4][];
         for (int i = 0; i < rented.Length; i++)
-        {
             rented[i] = ArrayPool<T>.Shared.Rent(size);
-            Assert.True(rented[i].AsSpan().IndexOf(secret) < 0, $"A buffer of {rented[i].Length} {typeof(T).Name}s holds the secret.");
-        }
+        return rented;
+    }
 
+    private static void Return<T>(T[][] rented)
+    {
         foreach (T[] buffer in rented)
             ArrayPool<T>.Shared.Return(buffer);
     }
