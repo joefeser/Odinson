@@ -606,7 +606,8 @@ public static class OutlineConverter
 A point has two numbers. Path: $.Path | LineNumber: 0 | BytePositionInLine: 8.
 ```
 
-A converter must read exactly one value, so `SkipValue` what you don't need. Throw a
+A converter must read exactly one value, so `SkipValue` what you don't need. It must also write
+exactly one, or the call ends with an error. Throw a
 `JsonException` for a value you can't use: Odinson adds where it was. For a value of a type
 with `[Json]`, call `reader.GetValue<Order>()` and `writer.WriteValue(order)`.
 [The reference](reference.md#in-a-converter) lists all methods.
@@ -931,6 +932,10 @@ public partial record Line(string Sku, int Quantity);
 This is not a number of the expected kind. Path: $.Lines[1].Quantity | LineNumber: 2 | BytePositionInLine: 70.
 $.Lines[1].Quantity, line 2, byte 70
 ```
+
+The path and the message can contain names and `$type` values from the document, whole and with
+their line breaks. If the JSON comes from someone you don't trust, treat them as input when you
+write them to a log.
 
 In a long array or in JSON lines, the values before the wrong one have already reached you,
 and the position counts from the start of the stream.

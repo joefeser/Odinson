@@ -97,6 +97,8 @@ True
 - **`$type` may stand anywhere**, as with `AllowOutOfOrderMetadataProperties`. Other names that
   begin with `$` are ordinary unknown members, not errors. Interfaces can't have a list of
   derived types: use an abstract class.
+- **A date with a point but no digits after it**, such as `2024-01-01T00:00:00.Z` or
+  `2024-01-01T00:00:00.+01:00`, is an error. System.Text.Json accepts it.
 - **Messages of exceptions** have other words. Path, line and position are the same.
 
 ## Members of type object
