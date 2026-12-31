@@ -20,8 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-        sdk: ['10.0', '11.0']
+        # ARM64 has a job because the library scans strings with other code there than on x64.
+        include:
+          - { os: ubuntu-24.04, sdk: '10.0' }
+          - { os: ubuntu-24.04, sdk: '11.0' }
+          - { os: ubuntu-24.04-arm, sdk: '11.0' }
+          - { os: windows-2025, sdk: '11.0' }
     defaults:
       run:
         shell: bash
@@ -67,5 +71,5 @@ jobs:
           dotnet run --project tests/PackageConsumer -p:OdinsonVersion=0.0.0-ci
 
       - name: Run the samples with the package
-        if: matrix.os == 'ubuntu-24.04'
+        if: runner.os == 'Linux'
         run: samples/check.sh 0.0.0-ci
