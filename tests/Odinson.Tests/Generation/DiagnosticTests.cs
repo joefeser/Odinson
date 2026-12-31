@@ -141,6 +141,9 @@ public sealed class DiagnosticTests
         Assert.Contains("PutStartUnlessOpen((byte)'[', values)", code, StringComparison.Ordinal);
         Assert.Contains("PutStart((byte)'[')", code, StringComparison.Ordinal);
 
+        // A struct would be boxed for it.
+        Assert.DoesNotContain(", this)", CodeOf(Ignores + " partial struct A { public List<A>? X { get; set; } }"), StringComparison.Ordinal);
+
         static string CodeOf(string source) => new Compiled(source).Result.GeneratedSources.Single().SourceText.ToString();
     }
 
