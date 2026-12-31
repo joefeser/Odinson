@@ -11,7 +11,7 @@ namespace Odinson.Formats;
 public static class JsonFormat
 {
     private const int GuidLength = 36;
-    private const int DateLength = 10;
+    private const int Quotes = 2;
     private const int LongestTimeSpan = 26;
     private const int LongestEscapedTime = 64;
 
@@ -81,7 +81,7 @@ public static class JsonFormat
     public static DateOnly ReadDateOnly(ref JsonReader reader)
     {
         ReadOnlySpan<byte> text = reader.ReadText();
-        if (text.Length == DateLength && IsoDateTimeParser.TryParseDate(text, out DateTime date))
+        if (text.Length == IsoDateTimeFormatter.DateLength && IsoDateTimeParser.TryParseDate(text, out DateTime date))
             return DateOnly.FromDateTime(date);
         reader.FailValue();
         return default;
@@ -143,31 +143,31 @@ public static class JsonFormat
     /// <summary>Puts a GUID.</summary>
     public static void PutGuid(ref JsonWriter writer, Guid value)
     {
-        Span<byte> text = stackalloc byte[GuidLength];
-        Utf8Formatter.TryFormat(value, text, out int length);
-        PutText(ref writer, text[..length]);
+        Span<byte> text = stackalloc byte[GuidLength + Quotes];
+        Utf8Formatter.TryFormat(value, text[1..], out int length);
+        PutText(ref writer, text, length);
     }
 
     /// <summary>Puts a time.</summary>
     public static void PutDateTime(ref JsonWriter writer, DateTime value)
     {
-        Span<byte> text = stackalloc byte[IsoDateTimeFormatter.MaxLength];
-        PutText(ref writer, text[..IsoDateTimeFormatter.Format(value, text)]);
+        Span<byte> text = stackalloc byte[IsoDateTimeFormatter.MaxLength + Quotes];
+        PutText(ref writer, text, IsoDateTimeFormatter.Format(value, text[1..]));
     }
 
     /// <summary>Puts a time with its offset.</summary>
     public static void PutDateTimeOffset(ref JsonWriter writer, DateTimeOffset value)
     {
-        Span<byte> text = stackalloc byte[IsoDateTimeFormatter.MaxLength];
-        PutText(ref writer, text[..IsoDateTimeFormatter.Format(value, text)]);
+        Span<byte> text = stackalloc byte[IsoDateTimeFormatter.MaxLength + Quotes];
+        PutText(ref writer, text, IsoDateTimeFormatter.Format(value, text[1..]));
     }
 
     /// <summary>Puts a date.</summary>
     public static void PutDateOnly(ref JsonWriter writer, DateOnly value)
     {
-        Span<byte> text = stackalloc byte[IsoDateTimeFormatter.MaxLength];
-        IsoDateTimeFormatter.Format(value.ToDateTime(default), text);
-        PutText(ref writer, text[..DateLength]);
+        Span<byte> text = stackalloc byte[IsoDateTimeFormatter.DateLength + Quotes];
+        IsoDateTimeFormatter.FormatDate(value, text[1..]);
+        PutText(ref writer, text, IsoDateTimeFormatter.DateLength);
     }
 
     /// <summary>Puts a time of day.</summary>
@@ -176,9 +176,9 @@ public static class JsonFormat
     /// <summary>Puts a time span.</summary>
     public static void PutTimeSpan(ref JsonWriter writer, TimeSpan value)
     {
-        Span<byte> text = stackalloc byte[LongestTimeSpan];
-        Utf8Formatter.TryFormat(value, text, out int length, 'c');
-        PutText(ref writer, text[..length]);
+        Span<byte> text = stackalloc byte[LongestTimeSpan + Quotes];
+        Utf8Formatter.TryFormat(value, text[1..], out int length, 'c');
+        PutText(ref writer, text, length);
     }
 
     /// <summary>Puts bytes as Base64.</summary>
@@ -200,12 +200,12 @@ public static class JsonFormat
         writer.PutRaw("\""u8);
     }
 
-    // The text needs no escapes.
-    private static void PutText(ref JsonWriter writer, scoped ReadOnlySpan<byte> text)
+    // The text stands after a place for the quote before it, and needs no escapes.
+    private static void PutText(ref JsonWriter writer, scoped Span<byte> text, int length)
     {
-        writer.PutRaw("\""u8);
-        writer.PutRaw(text);
-        writer.PutRaw("\""u8);
+        text[0] = (byte)'"';
+        text[length + 1] = (byte)'"';
+        writer.PutRaw(text[..(length + Quotes)]);
     }
 
     // Utf8Parser also takes white space before the value, which is wrong here.

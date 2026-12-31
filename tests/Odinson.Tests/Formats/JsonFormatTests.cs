@@ -72,6 +72,10 @@ public class JsonFormatTests
         AssertPut(TimeSpan.MinValue, JsonFormat.PutTimeSpan);
         AssertPut(DateTime.MinValue, JsonFormat.PutDateTime);
         AssertPut(DateTime.MaxValue, JsonFormat.PutDateTime);
+        for (DateOnly day = DateOnly.MinValue; day < DateOnly.MaxValue.AddDays(-7); day = day.AddDays(7))
+            AssertPut(day, JsonFormat.PutDateOnly);
+        for (int minutes = -14 * 60; minutes <= 14 * 60; minutes++)
+            AssertPut(new DateTimeOffset(2024, 2, 29, 23, 59, 59, TimeSpan.FromMinutes(minutes)), JsonFormat.PutDateTimeOffset);
         for (int character = 0; character <= char.MaxValue; character++)
             AssertPut((char)character, JsonFormat.PutChar);
     }
