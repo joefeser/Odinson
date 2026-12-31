@@ -1,0 +1,65 @@
+using System.Linq;
+using Odinson.Generator.Model;
+
+namespace Odinson.Generator.Emission;
+
+// Writes WriteJson. As soon as one member is always written, the commas after it are known and part of the names.
+internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter values, TypeModel type)
+{
+    public void Emit()
+    {
+        MemberModel[] members = [.. type.Members.Where(static member => member.Write != WriteMode.Never)];
+        code.Line("/// <summary>Writes the value.</summary>");
+        code.Open($"public {(type.HidesBaseMethods ? "new " : "")}void WriteJson(ref global::Odinson.JsonWriter writer)");
+        code.Line("if (!writer.PutStart((byte)'{'))");
+        code.Line("    return;");
+
+        int certain = System.Array.FindIndex(members, static member => member.Write == WriteMode.Always);
+        bool asks = members.Length > 1 && certain != 0;
+        if (asks)
+            code.Line("bool isFirst = true;");
+        code.Line();
+        for (int i = 0; i < members.Length; i++)
+        {
+            Comma comma = i == 0 ? Comma.Never : certain >= 0 && i > certain ? Comma.Always : Comma.Unknown;
+            EmitMember(members[i], $"kept{i}", comma, clearsFirst: asks && comma != Comma.Always && i != certain && i + 1 < members.Length);
+        }
+
+        code.Line();
+        code.Line("writer.PutEnd((byte)'}');");
+        code.Close();
+    }
+
+    // The variable needs a name of its own, as it belongs to the whole method.
+    private void EmitMember(MemberModel member, string kept, Comma comma, bool clearsFirst)
+    {
+        string expression = $"this.{member.ClrName}";
+        code.Open(member.Write switch
+        {
+            WriteMode.WhenNotNull => $"if ({expression} is {{ }} {kept})",
+            WriteMode.WhenNotDefault => $"if (!global::System.Collections.Generic.EqualityComparer<{member.Value.TypeName}>.Default.Equals({expression}, default))",
+            _ => "",
+        });
+        string name = Literals.Quote(member.JsonName);
+        code.Line(comma switch
+        {
+            Comma.Never => $"writer.PutRaw({Literals.Utf8(name)});",
+            Comma.Always => $"writer.PutRaw({Literals.Utf8($",{name}")});",
+            _ => $"writer.PutRaw(isFirst ? {Literals.Utf8(name)} : {Literals.Utf8($",{name}")});",
+        });
+        if (clearsFirst)
+            code.Line("isFirst = false;");
+        if (member.Write == WriteMode.WhenNotNull)
+            values.WritePresent(member.Value, kept);
+        else
+            values.Write(member.Value, expression);
+        code.Close();
+    }
+
+    private enum Comma
+    {
+        Never,
+        Always,
+        Unknown,
+    }
+}

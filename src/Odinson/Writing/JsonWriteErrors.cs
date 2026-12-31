@@ -1,0 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+
+namespace Odinson.Writing;
+
+// The one place that turns a writer's error into an exception, of the type System.Text.Json throws.
+internal static class JsonWriteErrors
+{
+    [DoesNotReturn]
+    public static void Throw(JsonWriteError error) => throw (error switch
+    {
+        JsonWriteError.BufferTooSmall => new ArgumentException("The JSON does not fit the buffer."),
+        JsonWriteError.TooDeep => new JsonException("The object is nested more than 64 levels deep. It may refer to itself."),
+        JsonWriteError.NotFinite => new ArgumentException("JSON has no number for NaN or infinity."),
+        _ => new ArgumentOutOfRangeException(nameof(error), error, null),
+    });
+}

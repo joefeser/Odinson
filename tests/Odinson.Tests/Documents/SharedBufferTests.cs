@@ -1,0 +1,205 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json.Serialization;
+using Odinson.Documents;
+
+namespace Odinson.Tests.Documents;
+
+[Json]
+public partial class Login
+{
+    public string? Password { get; set; }
+    public string? Broken { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+    public double Number { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]
+    public string? Last => Fails ? throw new InvalidOperationException() : null;
+
+    internal bool Fails { get; set; }
+}
+
+// What a document held must not be found by the next one who rents a buffer.
+[Collection(nameof(SharedBufferTests))]
+[CollectionDefinition(nameof(SharedBufferTests), DisableParallelization = true)]
+public sealed class SharedBufferTests
+{
+    private const string Secret = "correct horse battery staple";
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    [InlineData(5000)]
+    public void NothingIsLeftBehind(int repeats)
+    {
+        string password = Repeat(repeats);
+        string json = "{\"Password\":\"" + password + "\\n\"}";
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        var login = new Login { Password = password };
+
+        AssertClean(() => Login.FromJson(json));
+        AssertClean(() => Login.FromJson(bytes));
+        AssertClean(() => Login.FromJson(Split(bytes)));
+        AssertClean(() => Login.FromJson(new MemoryStream(bytes)));
+        AssertClean(() => login.ToJson());
+        AssertClean(() => login.ToJsonUtf8Bytes());
+        AssertClean(() => login.WriteJson(Stream.Null));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    [InlineData(5000)]
+    public void NothingIsLeftBehindByAnError(int repeats)
+    {
+        string password = Repeat(repeats);
+        string cutOff = "{\"Password\":\"" + password + "\\n\",\"Broken\":";
+        byte[] bytes = Encoding.UTF8.GetBytes(cutOff);
+        byte[] halfPair = Encoding.UTF8.GetBytes("{\"Password\":\"" + password + "\\uD800\"}");
+
+        AssertClean(() => Login.FromJson(cutOff));
+        AssertClean(() => Login.FromJson(cutOff + '\uD800'));
+        AssertClean(() => Login.FromJson(halfPair));
+        AssertClean(() => Login.FromJson(Split(bytes)));
+        AssertClean(() => Login.FromJson(new MemoryStream(bytes)));
+        AssertClean(() => new Login { Password = password, Number = double.NaN }.ToJson());
+        AssertClean(() => new Login { Password = password, Fails = true }.ToJson());
+        AssertClean(() => new Login { Password = password, Fails = true }.WriteJson(Stream.Null));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    [InlineData(5000)]
+    public void NothingIsLeftBehindByAsyncMethods(int repeats)
+    {
+        string password = Repeat(repeats);
+        byte[] one = Encoding.UTF8.GetBytes("{\"Password\":\"" + password + "\\n\"}");
+        byte[] array = Encoding.UTF8.GetBytes("[{\"Password\":\"" + password + "\"}, {\"Password\":\"" + password + "\"},{}]");
+        byte[] cutOff = one[..^1];
+        var login = new Login { Password = password };
+        var failing = new Login { Password = password, Fails = true };
+
+        AssertClean(() => Wait(Login.FromJsonAsync(new MemoryStream(one)).AsTask()));
+        AssertClean(() => Wait(Login.FromJsonAsync(new MemoryStream(cutOff)).AsTask()));
+        AssertClean(() => Wait(Login.FromJsonAsync(new BrokenStream(one)).AsTask()));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new MemoryStream(array)), int.MaxValue)));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new MemoryStream(array)), 1)));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new MemoryStream(array[..^3])), int.MaxValue)));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonLinesAsync(new BrokenStream(one)), int.MaxValue)));
+        AssertClean(() => Wait(login.WriteJsonAsync(Stream.Null).AsTask()));
+        AssertClean(() => Wait(failing.WriteJsonAsync(Stream.Null).AsTask()));
+        AssertClean(() => Wait(Login.WriteJsonArrayAsync(Stream.Null, Values(login, login, new Login())).AsTask()));
+        AssertClean(() => Wait(Login.WriteJsonLinesAsync(Stream.Null, Values(login, failing)).AsTask()));
+    }
+
+    // The first value moves out of the way of the second, and what is read last is short.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(4096)]
+    [InlineData(1 << 20)]
+    public void NothingIsLeftBehindWhereAValueWasMoved(int pieces)
+    {
+        string text = "[" + new string(' ', 16_200) + "{\"Password\":\"" + Repeat(30) + "\"}" + new string(' ', 15_000) + ",{}]";
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new Streams.PieceStream(Encoding.UTF8.GetBytes(text), pieces)), int.MaxValue)));
+    }
+
+    [Fact]
+    public void AnOutputIsClearedWithoutKnowingWhatWasWritten()
+    {
+        var output = new PooledOutput();
+        Encoding.UTF8.GetBytes(Secret, output.GetMemory().Span);
+
+        AssertClean(output.Dispose);
+        output.Dispose();
+    }
+
+    // Without the runtime's string builders, which use the pool themselves and leave the text there.
+    private static string Repeat(int count) => new StringBuilder(Secret.Length * count).Insert(0, Secret, count).ToString();
+
+    private static void AssertClean(Action run)
+    {
+        try
+        {
+            run();
+        }
+        catch (Exception error) when (error is System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+        }
+
+        for (int size = 16; size <= 1 << 20; size *= 2)
+        {
+            AssertNoneHolds("horse battery"u8, size);
+            AssertNoneHolds("horse battery".AsSpan(), size);
+        }
+    }
+
+    // Rents more buffers than one thread keeps for itself. Nothing here may use the pool otherwise, as LINQ does.
+    private static void AssertNoneHolds<T>(ReadOnlySpan<T> secret, int size)
+        where T : IEquatable<T>
+    {
+        var rented = new T[4][];
+        for (int i = 0; i < rented.Length; i++)
+        {
+            rented[i] = ArrayPool<T>.Shared.Rent(size);
+            Assert.True(rented[i].AsSpan().IndexOf(secret) < 0, $"A buffer of {rented[i].Length} {typeof(T).Name}s holds the secret.");
+        }
+
+        foreach (T[] buffer in rented)
+            ArrayPool<T>.Shared.Return(buffer);
+    }
+
+    // On this thread, whose part of the pool the check then looks at.
+    private static void Wait(Task task)
+    {
+        Assert.True(task.IsCompleted);
+        task.GetAwaiter().GetResult();
+    }
+
+    private static async Task ReadAsync(IAsyncEnumerable<Login?> values, int count)
+    {
+        await foreach (Login? _ in values)
+        {
+            if (--count == 0)
+                break;
+        }
+    }
+
+    private static async IAsyncEnumerable<Login?> Values(params Login?[] values)
+    {
+        foreach (Login? value in values)
+            yield return value;
+        await Task.CompletedTask;
+    }
+
+    private static ReadOnlySequence<byte> Split(byte[] bytes)
+    {
+        var second = new Segment(bytes.AsMemory(bytes.Length / 2), null);
+        var first = new Segment(bytes.AsMemory(0, bytes.Length / 2), second);
+        return new ReadOnlySequence<byte>(first, 0, second, second.Memory.Length);
+    }
+
+    // Fills the buffer it is given and then fails, without saying how much it filled.
+    private sealed class BrokenStream(byte[] bytes) : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            bytes.AsSpan(0, Math.Min(bytes.Length, buffer.Length)).CopyTo(buffer.Span);
+            throw new InvalidOperationException("The other end is gone.");
+        }
+    }
+
+    private sealed class Segment : ReadOnlySequenceSegment<byte>
+    {
+        public Segment(ReadOnlyMemory<byte> memory, Segment? next)
+        {
+            Memory = memory;
+            if (next is null)
+                return;
+            next.RunningIndex = memory.Length;
+            Next = next;
+        }
+    }
+}

@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / SDK ${{ matrix.sdk }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+        sdk: ['10.0', '11.0']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      # The tests run on .NET 10 whichever SDK builds them.
+      - name: Install .NET
+        id: dotnet
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: |
+            10.0.x
+            ${{ matrix.sdk }}.x
+
+      # The runner has SDKs of its own, and the newest would win.
+      - name: Choose the SDK
+        env:
+          SDK: ${{ matrix.sdk }}
+        run: |
+          printf '{"sdk":{"version":"%s.100","rollForward":"latestFeature"}}\n' "$SDK" > global.json
+          dotnet --version | grep "^$SDK\."
+
+      - name: Build
+        run: dotnet build Odinson.slnx -c Release
+
+      - name: Test
+        run: dotnet test tests/Odinson.Tests -c Release --no-build
+
+      - name: Use the package in an app
+        run: |
+          dotnet pack src/Odinson -c Release -o artifacts -p:Version=0.0.0-ci
+          dotnet run --project tests/PackageConsumer -p:OdinsonVersion=0.0.0-ci

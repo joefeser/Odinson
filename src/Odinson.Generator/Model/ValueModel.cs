@@ -1,0 +1,10 @@
+namespace Odinson.Generator.Model;
+
+// The type of a member or an element. TypeName is how code names it; ReadableName goes into the names of methods.
+internal sealed record ValueModel(ValueKind Kind, string TypeName, string ReadableName, bool CanBeNull)
+{
+    // An array's, a list's or a dictionary's element, a nullable type's value, or the integer under an enum.
+    public ValueModel? Element { get; init; }
+
+    public ValueModel? Key { get; init; }
+}

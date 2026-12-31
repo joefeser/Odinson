@@ -1,0 +1,493 @@
+using System.Buffers.Text;
+using System.ComponentModel;
+using Odinson.Reading;
+
+namespace Odinson;
+
+/// <summary>Reads JSON from UTF-8 bytes, one value after another.</summary>
+/// <remarks>
+/// The methods that begin with Get are for converters and throw at the first error. The others are for generated code:
+/// they never throw. After an error they return default values at once, and <see cref="End"/> throws.
+/// </remarks>
+public ref struct JsonReader
+{
+    private const int MaxDepth = 64;
+
+    private readonly ReadOnlySpan<byte> _json;
+    private int _position;
+    private int _depth;
+    private JsonError _error;
+    private int _errorPosition;
+
+    // The members that an object lacks, for that error only.
+    private string? _missing;
+
+    // Where the last string began, for an error that is found after reading it.
+    private int _valueStart;
+
+    /// <summary>Starts at the first byte of a document.</summary>
+    public JsonReader(ReadOnlySpan<byte> utf8Json) => _json = utf8Json;
+
+    // For a value inside a document that is read value by value.
+    internal JsonReader(ReadOnlySpan<byte> utf8Json, int depth)
+    {
+        _json = utf8Json;
+        _depth = depth;
+    }
+
+    internal readonly JsonError Error => _error;
+
+    internal readonly int ErrorPosition => _errorPosition;
+
+    /// <summary>Whether reading has stopped at an error.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly bool Failed => _error != JsonError.None;
+
+    /// <summary>Reads the start of an object. False if it has no members.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool StartObject() => Open((byte)'{', (byte)'}');
+
+    /// <summary>Goes to the next member of an object. False at its end.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool NextMember() => Next((byte)'}');
+
+    /// <summary>Reads the start of an array. False if it has no elements.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool StartArray() => Open((byte)'[', (byte)']');
+
+    /// <summary>Goes to the next element of an array. False at its end.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool NextElement() => Next((byte)']');
+
+    /// <summary>Reads a member's name and its colon.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ReadOnlySpan<byte> ReadName()
+    {
+        int start = _position;
+        ReadOnlySpan<byte> name = ReadRawName(out TextTraits traits);
+        if ((traits & TextTraits.Escaped) != 0 && !TextDecoder.TryUnescape(name, out name))
+            Fail(JsonError.InvalidText, start);
+        return name;
+    }
+
+    /// <summary>Reads a member's name and its colon as text, for a dictionary's key.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string ReadKey()
+    {
+        int start = _position;
+        ReadOnlySpan<byte> raw = ReadRawName(out TextTraits traits);
+        if (!TextDecoder.TryGetString(raw, traits, out string key))
+            Fail(JsonError.InvalidText, start);
+        return key;
+    }
+
+    /// <summary>Reads a member's name and its colon as an integer, as <see cref="ReadSigned"/> does.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public long ReadSignedKey(long maximum)
+    {
+        int start = _position;
+        ReadOnlySpan<byte> name = ReadName();
+        if (Utf8Parser.TryParse(name, out long key, out int length) && length == name.Length && key <= maximum && key >= -maximum - 1)
+            return key;
+        Fail(JsonError.InvalidValue, start);
+        return 0;
+    }
+
+    /// <summary>Reads a member's name and its colon as an integer, as <see cref="ReadUnsigned"/> does.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ulong ReadUnsignedKey(ulong maximum)
+    {
+        int start = _position;
+        ReadOnlySpan<byte> name = ReadName();
+        if (Utf8Parser.TryParse(name, out ulong key, out int length) && length == name.Length && key <= maximum)
+            return key;
+        Fail(JsonError.InvalidValue, start);
+        return 0;
+    }
+
+    /// <summary>Reads null if it stands here.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool TryReadNull()
+    {
+        if (Peek() != 'n')
+            return false;
+        ReadWord("null"u8);
+        return true;
+    }
+
+    /// <summary>Reads true or false.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ReadBoolean()
+    {
+        if (Peek() != 't')
+        {
+            ReadWord("false"u8);
+            return false;
+        }
+
+        ReadWord("true"u8);
+        return !Failed;
+    }
+
+    /// <summary>Reads an integer from -<paramref name="maximum"/> - 1 to <paramref name="maximum"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public long ReadSigned(long maximum)
+    {
+        bool negative = Peek() == '-';
+        int start = _position;
+        ulong magnitude = ReadDigits(negative ? 1 : 0);
+        if (magnitude > (ulong)maximum + (negative ? 1UL : 0UL))
+        {
+            Fail(JsonError.NumberOutOfRange, start);
+            return 0;
+        }
+
+        return negative ? unchecked(-(long)magnitude) : (long)magnitude;
+    }
+
+    /// <summary>Reads an integer from 0 to <paramref name="maximum"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ulong ReadUnsigned(ulong maximum)
+    {
+        Peek();
+        int start = _position;
+        ulong value = ReadDigits(0);
+        if (value <= maximum)
+            return value;
+        Fail(JsonError.NumberOutOfRange, start);
+        return 0;
+    }
+
+    /// <summary>Reads a number of double precision.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public double ReadDouble()
+    {
+        ReadOnlySpan<byte> number = ReadNumber(out int start);
+        if (Utf8Parser.TryParse(number, out double value, out int length) && length == number.Length)
+            return value;
+        Fail(JsonError.NumberOutOfRange, start);
+        return 0;
+    }
+
+    /// <summary>Reads a number of single precision.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public float ReadSingle()
+    {
+        ReadOnlySpan<byte> number = ReadNumber(out int start);
+        if (Utf8Parser.TryParse(number, out float value, out int length) && length == number.Length)
+            return value;
+        Fail(JsonError.NumberOutOfRange, start);
+        return 0;
+    }
+
+    /// <summary>Reads a decimal number.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public decimal ReadDecimal()
+    {
+        ReadOnlySpan<byte> number = ReadNumber(out int start);
+        if (Utf8Parser.TryParse(number, out decimal value, out int length, Exponent(number)) && length == number.Length)
+            return value;
+        Fail(JsonError.NumberOutOfRange, start);
+        return 0;
+    }
+
+    /// <summary>Reads a string. Null is not one: ask <see cref="TryReadNull"/> first.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string ReadString()
+    {
+        ReadOnlySpan<byte> raw = ReadRawString(out TextTraits traits);
+        _valueStart = _position - raw.Length - 2;
+        if (!TextDecoder.TryGetString(raw, traits, out string text))
+            Fail(JsonError.InvalidText, _valueStart);
+        return text;
+    }
+
+    /// <summary>Passes over a value of any kind.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Skip()
+    {
+        // One bit for each level: whether it is an object.
+        ulong objects = 0;
+        int levels = 0;
+        do
+        {
+            int next = Peek();
+            bool entered = false;
+            if (next is '{' or '[')
+            {
+                bool isObject = next == '{';
+                entered = isObject ? StartObject() : StartArray();
+                if (entered)
+                {
+                    objects = (objects << 1) | (isObject ? 1UL : 0UL);
+                    levels++;
+                    if (isObject)
+                        ReadRawName(out _);
+                }
+            }
+            else
+            {
+                SkipScalar(next);
+            }
+
+            while (!entered && levels > 0)
+            {
+                bool isObject = (objects & 1) != 0;
+                entered = isObject ? NextMember() : NextElement();
+                if (!entered)
+                {
+                    objects >>= 1;
+                    levels--;
+                }
+                else if (isObject)
+                {
+                    ReadRawName(out _);
+                }
+            }
+        }
+        while (levels > 0);
+    }
+
+    /// <summary>Stops at an object that lacks required members.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailMissing(params ReadOnlySpan<string?> names)
+    {
+        if (Failed)
+            return;
+        var present = new List<string>();
+        foreach (string? name in names)
+        {
+            if (name is not null)
+                present.Add(name);
+        }
+
+        _missing = string.Join(", ", present);
+        Fail(JsonError.MissingMembers);
+    }
+
+    /// <summary>Stops at a member that its type does not know.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailUnknown() => Fail(JsonError.UnknownMember);
+
+    /// <summary>Reads a string or null.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string? ReadStringOrNull() => TryReadNull() ? null : ReadString();
+
+    /// <summary>Checks that the document ends here, and throws the first error if there was one.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void End()
+    {
+        if (Peek() >= 0)
+            Fail(JsonError.DataAfterValue);
+        ThrowIfFailed();
+    }
+
+    // The same for a value that begins somewhere in a longer document.
+    internal void EndInside(JsonOrigin origin)
+    {
+        if (Peek() >= 0)
+            Fail(JsonError.DataAfterValue);
+        if (Failed)
+            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _missing);
+    }
+
+    /// <summary>Throws the first error if there was one.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly void ThrowIfFailed()
+    {
+        if (Failed)
+            JsonErrors.Throw(_json, _error, _errorPosition, _missing);
+    }
+
+    // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.
+    internal ReadOnlySpan<byte> ReadText()
+    {
+        ReadOnlySpan<byte> raw = ReadRawString(out TextTraits traits);
+        _valueStart = _position - raw.Length - 2;
+        if ((traits & TextTraits.Escaped) != 0 && !TextDecoder.TryUnescape(raw, out raw))
+            FailValue();
+        return raw;
+    }
+
+    // The string just read is not one of its type's.
+    internal void FailValue() => Fail(JsonError.InvalidValue, _valueStart);
+
+    // The next byte that is not white space, or -1 at the end.
+    private int Peek()
+    {
+        ReadOnlySpan<byte> json = _json;
+        int position = _position;
+        while ((uint)position < (uint)json.Length)
+        {
+            byte next = json[position];
+            if (next is not ((byte)' ' or (byte)'\n' or (byte)'\r' or (byte)'\t'))
+            {
+                _position = position;
+                return next;
+            }
+
+            position++;
+        }
+
+        _position = position;
+        return -1;
+    }
+
+    private bool Open(byte open, byte close)
+    {
+        if (Peek() != open)
+        {
+            FailHere();
+            return false;
+        }
+
+        if (_depth == MaxDepth)
+        {
+            Fail(JsonError.TooDeep);
+            return false;
+        }
+
+        _position++;
+        if (Peek() == close)
+        {
+            _position++;
+            return false;
+        }
+
+        _depth++;
+        return true;
+    }
+
+    private bool Next(byte close)
+    {
+        int next = Peek();
+        if (next == ',')
+        {
+            _position++;
+            return true;
+        }
+
+        if (next == close)
+        {
+            _position++;
+            _depth--;
+            return false;
+        }
+
+        FailHere();
+        return false;
+    }
+
+    private ReadOnlySpan<byte> ReadRawName(out TextTraits traits)
+    {
+        ReadOnlySpan<byte> name = ReadRawString(out traits);
+        if (Peek() == ':')
+        {
+            _position++;
+            return name;
+        }
+
+        FailHere();
+        traits = TextTraits.None;
+        return default;
+    }
+
+    // The bytes between a string's quotes.
+    private ReadOnlySpan<byte> ReadRawString(out TextTraits traits)
+    {
+        traits = TextTraits.None;
+        if (Peek() != '"')
+        {
+            FailHere();
+            return default;
+        }
+
+        int start = _position + 1;
+        int end = StringScanner.FindEnd(_json, start, out traits, out JsonError error);
+        if (error != JsonError.None)
+        {
+            Fail(error, end);
+            traits = TextTraits.None;
+            return default;
+        }
+
+        _position = end + 1;
+        return _json[start..end];
+    }
+
+    private ulong ReadDigits(int sign)
+    {
+        int start = Math.Min(_position + sign, _json.Length);
+        int count = IntegerParser.Read(_json[start..], out ulong magnitude, out JsonError error);
+        if (count != 0)
+        {
+            _position = start + count;
+            return magnitude;
+        }
+
+        if (start == _json.Length || error == JsonError.NumberOutOfRange)
+            Fail(start == _json.Length ? JsonError.UnexpectedEnd : error);
+        else
+            FailHere(JsonError.InvalidNumber);
+        return 0;
+    }
+
+    private ReadOnlySpan<byte> ReadNumber(out int start)
+    {
+        Peek();
+        start = _position;
+        ReadOnlySpan<byte> rest = _json[start..];
+        int length = NumberScanner.Measure(rest);
+        if (length == 0)
+        {
+            FailHere(JsonError.InvalidNumber);
+            return default;
+        }
+
+        _position = start + length;
+        return rest[..length];
+    }
+
+    private static char Exponent(ReadOnlySpan<byte> number) => number.IndexOfAny((byte)'e', (byte)'E') < 0 ? '\0' : 'e';
+
+    private void SkipScalar(int next)
+    {
+        switch (next)
+        {
+            case '"': ReadRawString(out _); break;
+            case 't': ReadWord("true"u8); break;
+            case 'f': ReadWord("false"u8); break;
+            case 'n': ReadWord("null"u8); break;
+            default: ReadNumber(out _); break;
+        }
+    }
+
+    private void ReadWord(ReadOnlySpan<byte> word)
+    {
+        ReadOnlySpan<byte> rest = _json[_position..];
+        if (rest.StartsWith(word))
+        {
+            _position += word.Length;
+            return;
+        }
+
+        Fail(word.StartsWith(rest) ? JsonError.UnexpectedEnd : JsonError.UnexpectedByte);
+    }
+
+    private void FailHere(JsonError otherwise = JsonError.UnexpectedByte) =>
+        Fail(_position == _json.Length ? JsonError.UnexpectedEnd : otherwise);
+
+    private void Fail(JsonError error) => Fail(error, _position);
+
+    // Going to the end makes every further call stop at once.
+    private void Fail(JsonError error, int position)
+    {
+        if (_error == JsonError.None)
+        {
+            _error = error;
+            _errorPosition = position;
+        }
+
+        _position = _json.Length;
+    }
+}

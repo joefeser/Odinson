@@ -1,0 +1,15 @@
+<Project Sdk="NetWasm.Sdk/0.18.1">
+  <!-- The program of Odinson.NativeBenchmarks as WebAssembly. Not part of the solution, as it needs NetWasm's SDK. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <NetWasmOptimization>O3</NetWasmOptimization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Odinson.Benchmarks/Documents.cs;../Odinson.Benchmarks/Operations.cs;../Odinson.NativeBenchmarks/*.cs" />
+    <Using Include="Odinson.JsonAttribute" Alias="JsonAttribute" />
+    <ProjectReference Include="../../src/Odinson/Odinson.csproj" />
+    <ProjectReference Include="../../src/Odinson.Generator/Odinson.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

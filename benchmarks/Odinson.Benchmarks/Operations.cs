@@ -1,0 +1,67 @@
+using System.Buffers;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+namespace Odinson.Benchmarks;
+
+// What is measured: each document from UTF-8 bytes to an object, and from the object to a buffer that is used again.
+internal sealed class Operations
+{
+    private const int OutputSize = 1 << 21;
+
+    private readonly byte[] _event = Documents.Event.ToJsonUtf8Bytes();
+    private readonly byte[] _order = Documents.Order.ToJsonUtf8Bytes();
+    private readonly byte[] _catalog = Documents.Catalog.ToJsonUtf8Bytes();
+    private readonly ArrayBufferWriter<byte> _output = new(OutputSize);
+    private readonly Utf8JsonWriter _writer;
+
+    public Operations() => _writer = new Utf8JsonWriter(_output);
+
+    public Event? ReadEventSystemTextJson() => JsonSerializer.Deserialize(_event, DocumentContext.Default.Event);
+
+    public Event? ReadEventOdinson() => Event.FromJson(_event);
+
+    public Order? ReadOrderSystemTextJson() => JsonSerializer.Deserialize(_order, DocumentContext.Default.Order);
+
+    public Order? ReadOrderOdinson() => Order.FromJson(_order);
+
+    public Catalog? ReadCatalogSystemTextJson() => JsonSerializer.Deserialize(_catalog, DocumentContext.Default.Catalog);
+
+    public Catalog? ReadCatalogOdinson() => Catalog.FromJson(_catalog);
+
+    public int WriteEventSystemTextJson() => Write(Documents.Event, DocumentContext.Default.Event);
+
+    public int WriteEventOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Event.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteOrderSystemTextJson() => Write(Documents.Order, DocumentContext.Default.Order);
+
+    public int WriteOrderOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Order.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteCatalogSystemTextJson() => Write(Documents.Catalog, DocumentContext.Default.Catalog);
+
+    public int WriteCatalogOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Catalog.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    private int Write<T>(T value, JsonTypeInfo<T> type)
+    {
+        _output.ResetWrittenCount();
+        _writer.Reset();
+        JsonSerializer.Serialize(_writer, value, type);
+        _writer.Flush();
+        return _output.WrittenCount;
+    }
+}

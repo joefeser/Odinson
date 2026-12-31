@@ -1,0 +1,179 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Odinson.Generator.Model;
+
+namespace Odinson.Generator.Analysis;
+
+// Turns a [Json] type into its model, or into diagnostics that say why not.
+internal sealed class TypeReader(Compilation compilation, CancellationToken cancellation)
+{
+    private readonly List<DiagnosticModel> _diagnostics = [];
+
+    public GenerationResult Read(INamedTypeSymbol type)
+    {
+        CheckType(type);
+        TypeModel? model = HasErrors ? null : CreateModel(type);
+        return new GenerationResult(HasErrors ? null : model, new EquatableArray<DiagnosticModel>([.. _diagnostics]));
+    }
+
+    private bool HasErrors => _diagnostics.Any(static diagnostic => Diagnostics.Find(diagnostic.Id).DefaultSeverity == DiagnosticSeverity.Error);
+
+    private void CheckType(INamedTypeSymbol type)
+    {
+        if (((CSharpCompilation)compilation).LanguageVersion < LanguageVersion.CSharp13)
+            Report(Diagnostics.OldLanguage, type);
+
+        string? reason = type switch
+        {
+            { IsStatic: true } => "it is static",
+            { IsAbstract: true } => "it is abstract",
+            { IsRefLikeType: true } => "it is a ref struct",
+            { IsFileLocal: true } => "it is local to its file",
+            _ when Outward(type).Any(static level => level.IsGenericType) => "it is generic, or inside a generic type",
+            _ => null,
+        };
+        if (reason is not null)
+            Report(Diagnostics.UnsupportedType, type, type.Name, reason);
+
+        foreach (INamedTypeSymbol level in Outward(type))
+        {
+            if (!Declarations(level).Any(static declaration => declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
+                Report(Diagnostics.NotPartial, level, level.Name);
+        }
+
+        CheckAttributes(type, new JsonAttributes(type));
+    }
+
+    private TypeModel CreateModel(INamedTypeSymbol type)
+    {
+        var attributes = new JsonAttributes(type);
+        IMethodSymbol? constructor = ConstructorSelector.Select(type);
+        if (constructor is null)
+            Report(Diagnostics.NoConstructor, type, type.Name);
+
+        int policy = Naming(type);
+        var members = new List<(int Order, MemberModel Member)>();
+        var bound = new HashSet<IParameterSymbol>(SymbolEqualityComparer.Default);
+        foreach (FoundMember found in new MemberFinder(compilation, type).Find())
+        {
+            cancellation.ThrowIfCancellationRequested();
+            IParameterSymbol? parameter = constructor?.Parameters.FirstOrDefault(parameter => IsFor(parameter, found));
+            if (parameter is not null)
+                bound.Add(parameter);
+            if (CreateMember(type, found, parameter, policy) is { } member)
+                members.Add((found.Attributes.Argument<int>("JsonPropertyOrder"), member));
+        }
+
+        foreach (IParameterSymbol parameter in constructor?.Parameters.Where(parameter => !bound.Contains(parameter)) ?? [])
+            Report(Diagnostics.UnboundParameter, parameter, type.Name, parameter.Name);
+        foreach (IGrouping<string, MemberModel> same in members.Select(static item => item.Member).GroupBy(static member => member.JsonName).Where(static group => group.Count() > 1))
+            Report(Diagnostics.SameName, type, type.Name, same.Key);
+
+        return new TypeModel(SymbolNames.Of(type), $"{FileName(type)}.Json.g.cs", type.IsValueType)
+        {
+            Namespace = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat),
+            Declarations = new EquatableArray<string>([.. Outward(type).Reverse().Select(Declare)]),
+            Members = new EquatableArray<MemberModel>([.. members.OrderBy(static item => item.Order).Select(static item => item.Member)]),
+            HasConstructorParameters = constructor is { Parameters.IsEmpty: false },
+            RejectsUnknownMembers = attributes.Argument<int>("JsonUnmappedMemberHandling") == 1,
+            HidesBaseMethods = Bases(type).Any(ValueClassifier.HasJsonAttribute),
+        };
+    }
+
+    private MemberModel? CreateMember(INamedTypeSymbol type, FoundMember found, IParameterSymbol? parameter, int policy)
+    {
+        string shown = $"{type.Name}.{found.Symbol.Name}";
+        CheckAttributes(found.Symbol, found.Attributes);
+        if (found.Attributes.Has("JsonInclude") && !found.CanRead && !found.CanWrite)
+            Report(Diagnostics.NotAccessible, found.Symbol, shown);
+        int condition = JsonIgnoreConditions.Of(found.Attributes);
+        if (found.IsRequired && condition is (JsonIgnoreConditions.Always or JsonIgnoreConditions.WhenReading))
+            Report(Diagnostics.RequiredIsIgnored, found.Symbol, shown);
+        if (condition == JsonIgnoreConditions.Always)
+            return null;
+        if (ValueClassifier.Classify(found.Type) is not { } value)
+        {
+            Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString());
+            return null;
+        }
+
+        if (condition == JsonIgnoreConditions.WhenWritingNull && !value.CanBeNull)
+            Report(Diagnostics.UnsupportedAttribute, found.Symbol, shown, "JsonIgnore(Condition = WhenWritingNull) for a value that is never null");
+
+        ReadMode read = condition == JsonIgnoreConditions.WhenReading ? ReadMode.None
+            : parameter is not null ? ReadMode.Constructor
+            : !found.CanRead ? ReadMode.None
+            : found.IsRequired ? ReadMode.Initializer
+            : ReadMode.Assignment;
+        if (read == ReadMode.None && condition != JsonIgnoreConditions.WhenReading && value.Kind is ValueKind.List or ValueKind.Set or ValueKind.Dictionary)
+            Report(Diagnostics.NotFilled, found.Symbol, shown);
+
+        return new MemberModel(SymbolNames.Escape(found.Symbol.Name), found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(policy, found.Symbol.Name), value)
+        {
+            Read = read,
+            Write = !found.CanWrite ? WriteMode.Never : JsonIgnoreConditions.ToWriteMode(condition, value.CanBeNull),
+            IsRequired = read != ReadMode.None && (found.IsRequired || found.Attributes.Has("JsonRequired")),
+            IsPlain = found.IsPlain,
+            DefaultValue = parameter is null ? "default!" : DefaultValueFormatter.Format(parameter),
+            InitOwner = read == ReadMode.Assignment && found.IsInitOnly ? SymbolNames.Of(found.Symbol.ContainingType) : null,
+            IsInitOwnerValueType = found.Symbol.ContainingType.IsValueType,
+            ParameterIndex = parameter?.Ordinal ?? -1,
+        };
+    }
+
+    private void CheckAttributes(ISymbol symbol, JsonAttributes attributes)
+    {
+        foreach (string name in attributes.Unsupported)
+            Report(Diagnostics.UnsupportedAttribute, symbol, symbol.Name, name);
+    }
+
+    private void Report(DiagnosticDescriptor descriptor, ISymbol symbol, params string[] arguments) =>
+        _diagnostics.Add(DiagnosticModel.Create(descriptor, symbol.Locations.FirstOrDefault(static location => location.IsInSource), arguments));
+
+    private static bool IsFor(IParameterSymbol parameter, FoundMember member) =>
+        string.Equals(parameter.Name, member.Symbol.Name, StringComparison.OrdinalIgnoreCase) && SymbolEqualityComparer.Default.Equals(parameter.Type, member.Type);
+
+    private static int Naming(INamedTypeSymbol type) => type.GetAttributes()
+        .First(static attribute => attribute.AttributeClass?.ToDisplayString() == WellKnownNames.JsonAttribute)
+        .NamedArguments.FirstOrDefault(static argument => argument.Key == "Naming").Value.Value as int? ?? 0;
+
+    private static IEnumerable<INamedTypeSymbol> Outward(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? level = type; level is not null; level = level.ContainingType)
+            yield return level;
+    }
+
+    private static IEnumerable<INamedTypeSymbol> Bases(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? level = type.BaseType; level is not null; level = level.BaseType)
+            yield return level;
+    }
+
+    private static IEnumerable<TypeDeclarationSyntax> Declarations(INamedTypeSymbol type) =>
+        type.DeclaringSyntaxReferences.Select(static reference => reference.GetSyntax()).OfType<TypeDeclarationSyntax>();
+
+    private static string Declare(INamedTypeSymbol type)
+    {
+        string keyword = type.TypeKind switch
+        {
+            TypeKind.Interface => "interface",
+            TypeKind.Struct => type.IsRecord ? "record struct" : "struct",
+            _ => type.IsRecord ? "record" : "class",
+        };
+        return $"partial {keyword} {SymbolNames.Escape(type.Name)}";
+    }
+
+    private static string FileName(INamedTypeSymbol type) =>
+        string.Join(".", Namespaces(type).Reverse().Concat(Outward(type).Reverse().Select(static level => level.Name)));
+
+    private static IEnumerable<string> Namespaces(INamedTypeSymbol type)
+    {
+        for (INamespaceSymbol level = type.ContainingNamespace; !level.IsGlobalNamespace; level = level.ContainingNamespace)
+            yield return level.Name;
+    }
+}

@@ -1,0 +1,77 @@
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace Odinson.Tests.Generation;
+
+public sealed class DiagnosticTests
+{
+    // Never wrong code instead of a message: the message is the only thing that the generator gives.
+    [Theory]
+    [InlineData("[Json] class A;", "ODIN001 'A' must be partial, so that Odinson can add its methods")]
+    [InlineData("class O { [Json] partial class A; }", "ODIN001 'O' must be partial, so that Odinson can add its methods")]
+    [InlineData("[Json] static partial class A;", "ODIN002 'A' can't have [Json]: it is static")]
+    [InlineData("[Json] abstract partial class A;", "ODIN002 'A' can't have [Json]: it is abstract")]
+    [InlineData("[Json] ref partial struct A;", "ODIN002 'A' can't have [Json]: it is a ref struct")]
+    [InlineData("[Json] file partial class A;", "ODIN002 'A' can't have [Json]: it is local to its file")]
+    [InlineData("[Json] partial class A<T>;", "ODIN002 'A' can't have [Json]: it is generic, or inside a generic type")]
+    [InlineData("partial class O<T> { [Json] partial class A; }", "ODIN002 'A' can't have [Json]: it is generic, or inside a generic type")]
+    [InlineData("[Json] partial class A { public object? X { get; set; } }", "ODIN003 The type 'object?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("class B; [Json] partial class A { public B? X { get; set; } }", "ODIN003 The type 'B?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public int[,]? X { get; set; } }", "ODIN003 The type 'int[*,*]?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public Dictionary<double, int>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.Dictionary<double, int>?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("class L : List<int>; [Json] partial class A { public L? X { get; set; } }", "ODIN003 The type 'L?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public int X { get; set; } }", "ODIN004 [JsonNumberHandling] on 'X' is not supported yet")]
+    [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN004 [JsonPolymorphic] on 'A' is not supported yet")]
+    [InlineData("[Json] partial class A { public A(int a) { } public A(string b) { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
+    [InlineData("[Json] partial class A { private A() { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
+    [InlineData("[Json] partial class A { public A(int b) { } public int C { get; set; } }", "ODIN006 The parameter 'b' of the constructor of 'A' has no member of the same name and type")]
+    [InlineData("[Json] partial class A { public A(int b) { } public long B { get; set; } }", "ODIN006 The parameter 'b' of the constructor of 'A' has no member of the same name and type")]
+    [InlineData("[Json] partial class A { public int B { get; set; } [JsonPropertyName(\"B\")] public int C { get; set; } }", "ODIN007 Two members of 'A' have the JSON name 'B'")]
+    [InlineData("class B { [JsonInclude] private int X; } [Json] partial class A : B;", "ODIN008 'A.X' has [JsonInclude], but Odinson's code can't access it")]
+    [InlineData("[Json] partial class A { [JsonIgnore] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
+    [InlineData("[Json] partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
+    public void AnUnsupportedTypeSaysWhy(string source, string message)
+    {
+        var compiled = new Compiled(source);
+
+        Assert.Equal([message], compiled.Diagnostics);
+        Assert.Empty(compiled.Result.GeneratedSources);
+        Assert.Equal("Sample.cs", compiled.Result.Diagnostics.Single().Location.GetLineSpan().Path);
+    }
+
+    [Fact]
+    public void AnOldLanguageVersionSaysSo() =>
+        Assert.Equal(["ODIN010 Odinson needs C# 13 or later"], new Compiled("[Json] partial class A;", LanguageVersion.CSharp12).Diagnostics);
+
+    [Fact]
+    public void AMemberThatIsOnlyWrittenSaysSo()
+    {
+        var compiled = new Compiled("[Json] partial class A { public List<int> X { get; } = []; public int Y => 1; }");
+
+        Assert.Equal(["ODIN009 'A.X' has no setter, so it is written but not read. Give it one, or say so with [JsonIgnore]."], compiled.Diagnostics);
+        Assert.Single(compiled.Result.GeneratedSources);
+    }
+
+    [Theory]
+    [InlineData("[Json] partial class A;")]
+    [InlineData("namespace N.@class { [Json] partial class @event { public int @int { get; set; } public int Int { get; init; } } }")]
+    [InlineData("partial interface I { [Json] partial struct A { public int X { get; set; } } }")]
+    [InlineData("partial record R { partial record struct S { [Json] partial record A(int Result, int Reader, string Name, bool More); } }")]
+    [InlineData("[Json] partial record A(int X); [Json] partial record B(int X, int Y) : A(X);")]
+    [InlineData("class B { public int X { get; set; } } [Json] partial class A : B { public new string? X { get; set; } }")]
+    [InlineData("[Json] partial class A { public List<string>? X { get; set; } public List<string?>? Y { get; set; } public IList<string>? Z { get; set; } }")]
+    [InlineData("namespace X { [Json] partial class T; } namespace Y { [Json] partial class T; [Json] partial class A { public List<T>? P { get; set; } public List<X.T>? Q { get; set; } } }")]
+    [InlineData("[Json] partial class A { public int Json { get; set; } public int System { get; set; } public int Odinson { get; set; } public int values { get; set; } public int Values { get; set; } }")]
+    [InlineData("[Json] partial record A(string S = \"\\\"\\n\", char C = '\\'', double D = double.NaN, float F = 1.5f, decimal M = 2.50m, DayOfWeek E = DayOfWeek.Friday, int? N = 3, long L = long.MinValue, bool B = true, Guid G = default);")]
+    [InlineData("[Json] partial class A { public ISet<int>? X { get; set; } public IReadOnlySet<int>? Y { get; set; } public ICollection<int>? Z { get; set; } public IDictionary<ulong, int>? D { get; set; } }")]
+    [InlineData("[Json] partial class A { [JsonIgnore] public object? X { get; set; } public static object? Y { get; set; } public int this[int i] => i; public event Action? E; }")]
+    [InlineData("[Json] sealed partial class A { [JsonInclude] private int X; [JsonInclude] internal int Y { get; private set; } }")]
+    [InlineData("[Obsolete] class O; [Json] partial class A { [Obsolete] public int X { get; set; } }")]
+    [InlineData("[Json] readonly partial struct A { public int X { get; init; } }")]
+    public void TheGeneratedCodeCompiles(string source)
+    {
+        var compiled = new Compiled(source);
+
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems.Where(static problem => problem.Id != "CS0067"));
+    }
+}
