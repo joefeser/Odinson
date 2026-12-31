@@ -1,0 +1,10 @@
+<!-- For check.sh: the samples with the package that was just built, not with the published one. -->
+<Project>
+  <PropertyGroup Condition="'$(OdinsonVersion)' != ''">
+    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)../artifacts</RestoreAdditionalProjectSources>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OdinsonVersion)' != ''">
+    <PackageReference Update="Odinson" Version="[$(OdinsonVersion)]" />
+  </ItemGroup>
+</Project>

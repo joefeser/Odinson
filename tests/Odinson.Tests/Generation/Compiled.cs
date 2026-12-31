@@ -1,6 +1,9 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Emit;
 using Odinson.Generator;
 
 namespace Odinson.Tests.Generation;
@@ -11,6 +14,10 @@ internal sealed class Compiled
     private const string Usings = """
         global using System;
         global using System.Collections.Generic;
+        global using System.IO;
+        global using System.Linq;
+        global using System.Threading;
+        global using System.Threading.Tasks;
         global using System.Text.Json.Serialization;
         global using JsonAttribute = Odinson.JsonAttribute;
         """;
@@ -27,10 +34,23 @@ internal sealed class Compiled
     private GeneratorDriver _driver;
 
     public Compiled(string source, LanguageVersion version = LanguageVersion.CSharp14)
+        : this(source, version, Usings)
+    {
+    }
+
+    // With the namespaces that a new project imports. A source without statements gives a library.
+    public Compiled(string source, string more)
+        : this(source, LanguageVersion.CSharp14, Usings, more)
+    {
+    }
+
+    private Compiled(string source, LanguageVersion version, params string[] others)
     {
         _options = new CSharpParseOptions(version);
-        _compilation = CSharpCompilation.Create("Sample", [Parse(Usings, "Usings.cs"), Parse(source, "Sample.cs")], References,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        SyntaxTree sample = Parse(source, "Sample.cs");
+        OutputKind kind = sample.GetRoot().ChildNodes().Any(static node => node is GlobalStatementSyntax) ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
+        _compilation = CSharpCompilation.Create("Sample", [.. others.Select((other, i) => Parse(other, $"Other{i}.cs")), sample], References,
+            new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable));
         _driver = CSharpGeneratorDriver.Create([new OdinsonGenerator().AsSourceGenerator()], parseOptions: _options,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
         Run();
@@ -53,6 +73,15 @@ internal sealed class Compiled
     {
         _compilation = _compilation.ReplaceSyntaxTree(_compilation.SyntaxTrees.Single(static tree => tree.FilePath == "Sample.cs"), Parse(source, "Sample.cs"));
         Run();
+    }
+
+    public Assembly Load()
+    {
+        using var image = new MemoryStream();
+        Compilation output = _compilation.AddSyntaxTrees(Result.GeneratedSources.Select(static source => source.SyntaxTree));
+        EmitResult emitted = output.Emit(image);
+        Assert.True(emitted.Success, string.Join('\n', emitted.Diagnostics));
+        return Assembly.Load(image.ToArray());
     }
 
     private SyntaxTree Parse(string source, string path) => CSharpSyntaxTree.ParseText(source, _options, path);

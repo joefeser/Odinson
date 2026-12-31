@@ -58,3 +58,7 @@ jobs:
         run: |
           dotnet pack src/Odinson -c Release -o artifacts -p:Version=0.0.0-ci
           dotnet run --project tests/PackageConsumer -p:OdinsonVersion=0.0.0-ci
+
+      - name: Run the samples with the package
+        if: matrix.os == 'ubuntu-24.04'
+        run: samples/check.sh 0.0.0-ci

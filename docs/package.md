@@ -25,4 +25,8 @@ string json = order!.ToJson();
 Input is treated as System.Text.Json treats it by default. This is a preview: names can
 still change. It needs .NET 10 or later.
 
-[Documentation, benchmarks and roadmap](https://github.com/zion-sati/Odinson)
+[How to do each thing](https://github.com/zion-sati/Odinson/blob/main/docs/usage.md) ·
+[API and compiler messages](https://github.com/zion-sati/Odinson/blob/main/docs/reference.md) ·
+[Moving from System.Text.Json](https://github.com/zion-sati/Odinson/blob/main/docs/from-system-text-json.md) ·
+[Samples](https://github.com/zion-sati/Odinson/tree/main/samples) ·
+[Benchmarks and roadmap](https://github.com/zion-sati/Odinson)

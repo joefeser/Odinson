@@ -1,0 +1,115 @@
+# API and compiler messages
+
+[How to use Odinson](usage.md) shows most of this at work.
+
+## The attribute
+
+| | |
+| --- | --- |
+| `[Json]` | On a `partial` class, record, struct or record struct: adds the methods below |
+| `[Json(Naming = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+
+`System.Text.Json.Serialization` has a class `JsonAttribute` too. The package makes `[Json]`
+mean Odinson's, also in a file that imports both. If C# still reports `CS0104`, both `using`
+lines stand inside a namespace: move them above it, or write `[Odinson.Json]`.
+
+Attributes of `System.Text.Json.Serialization` that work:
+
+| | On | |
+| --- | --- | --- |
+| `[JsonPropertyName("name")]` | Property, field | Its name in JSON |
+| `[JsonPropertyOrder(1)]` | Property, field | Written in ascending order. Without it, 0 |
+| `[JsonIgnore]`, with or without `Condition` | Property, field | Left out always, or on a condition |
+| `[JsonInclude]` | Property, field | Takes part although it isn't public, or although it is a field |
+| `[JsonRequired]` | Property, field | An error if the document lacks it, like C#'s `required` |
+| `[JsonConstructor]` | Constructor | The one to call |
+| `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` | Type | A member that the type doesn't have is an error |
+
+Any other attribute of that namespace is a compiler error, never ignored.
+
+## Methods to read
+
+For a type `Order`. If it is a struct, `Order?` is `Order` everywhere, and the document `null`
+is an error.
+
+| Static method | Reads |
+| --- | --- |
+| `Order? FromJson(ReadOnlySpan<byte> utf8Json)` | UTF-8 bytes. Also takes a `byte[]` and `"…"u8` |
+| `Order? FromJson(ReadOnlyMemory<byte> utf8Json)` | The same |
+| `Order? FromJson(in ReadOnlySequence<byte> utf8Json)` | UTF-8 bytes in several pieces |
+| `Order? FromJson(string json)` | Text |
+| `Order? FromJson(Stream utf8Json)` | A stream, to its end |
+| `Order?[]? FromJsonArray(ReadOnlySpan<byte> utf8Json)` | An array of values |
+| `ValueTask<Order?> FromJsonAsync(Stream utf8Json, CancellationToken cancellationToken = default)` | A stream, to its end |
+| `ValueTask<Order?> FromJsonAsync(PipeReader utf8Json, CancellationToken cancellationToken = default)` | A pipe, to its end |
+| `IAsyncEnumerable<Order?> FromJsonArrayAsync(Stream utf8Json, CancellationToken cancellationToken = default)` | An array, one element at a time |
+| `IAsyncEnumerable<Order?> FromJsonLinesAsync(Stream utf8Json, CancellationToken cancellationToken = default)` | JSON lines, one value at a time |
+
+A stream may begin with a byte order mark. No method closes the stream or completes the pipe.
+
+## Methods to write
+
+| Method | Writes to |
+| --- | --- |
+| `string ToJson()` | Text |
+| `byte[] ToJsonUtf8Bytes()` | A new array of UTF-8 bytes |
+| `void WriteJson(IBufferWriter<byte> output)` | A buffer that grows, such as `ArrayBufferWriter<byte>` or a `PipeWriter` |
+| `void WriteJson(Stream output)` | A stream |
+| `bool TryWriteJson(Span<byte> destination, out int bytesWritten)` | Your own memory. `false` if it is too small |
+| `ValueTask WriteJsonAsync(Stream output, CancellationToken cancellationToken = default)` | A stream |
+| `ValueTask WriteJsonAsync(PipeWriter output, CancellationToken cancellationToken = default)` | A pipe, and flushes it |
+| `static ValueTask WriteJsonArrayAsync(Stream output, IAsyncEnumerable<Order?> values, CancellationToken cancellationToken = default)` | A stream, as an array, while the values come |
+| `static ValueTask WriteJsonLinesAsync(Stream output, IAsyncEnumerable<Order?> values, CancellationToken cancellationToken = default)` | A stream, one value on each line, while the values come |
+
+Everything outside ASCII is escaped, and so are `<`, `>`, `&`, `'`, `+` and `` ` ``, as
+System.Text.Json does it. The text is safe in HTML and any reader turns it back.
+
+`ReadJson` and `WriteJson(ref JsonWriter)` are what generated types call for each other. You
+don't need them.
+
+## Compiler messages
+
+| | It means | What to do |
+| --- | --- | --- |
+| ODIN001 | The type with `[Json]`, or one around it, isn't `partial` | Add `partial` to the type that the message names |
+| ODIN002 | The type can't have `[Json]`: it is static, abstract, generic, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
+| ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else leave the member out with `[JsonIgnore]`, and add a property of a [supported type](usage.md#collections-and-dictionaries) that converts |
+| ODIN004 | An attribute isn't supported yet | Remove it. The message names it |
+| ODIN005 | There are several constructors, or none that is public | Mark one with `[JsonConstructor]`, or add one without parameters |
+| ODIN006 | A constructor parameter has no member with its name and type | Rename the parameter or the property, or give both the same type |
+| ODIN007 | Two members have the same name in JSON | Change one with `[JsonPropertyName]`, or leave it out with `[JsonIgnore]` |
+| ODIN008 | A member with `[JsonInclude]` is private in a base class | Make it at least `protected` |
+| ODIN009 | Information, not an error: a collection without a setter is written, but not read | Add a setter or `init`. If it is meant to be so, `[JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]` ends the message |
+| ODIN010 | The project's C# is older than 13 | Set `<LangVersion>` to 13 or later, or remove it: .NET 10 projects have C# 14 |
+| ODIN011 | A `required` member has `[JsonIgnore]` | C# needs a value for it. Remove `required` or the attribute |
+
+A converting property, for a type that Odinson doesn't know:
+
+```csharp
+using System.Net;
+using System.Text.Json.Serialization;
+using Odinson;
+
+Server server = Server.FromJson("""{"Address":"10.0.0.1"}""")!;
+Console.WriteLine(server.Address!.AddressFamily);
+Console.WriteLine(server.ToJson());
+
+[Json]
+public partial class Server
+{
+    [JsonIgnore]
+    public IPAddress? Address { get; set; }
+
+    [JsonInclude, JsonPropertyName("Address")]
+    private string? AddressText
+    {
+        get => Address?.ToString();
+        set => Address = value is null ? null : IPAddress.Parse(value);
+    }
+}
+```
+
+```text
+InterNetwork
+{"Address":"10.0.0.1"}
+```

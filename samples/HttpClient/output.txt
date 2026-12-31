@@ -1,0 +1,3 @@
+Order { Id = 7, Customer = Ada, Total = 12.5 }
+Ada
+True: "This is not a number of the expected kind. Path: $.id | LineNumber: 0 | BytePositionInLine: 6."
