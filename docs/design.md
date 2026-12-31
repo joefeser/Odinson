@@ -3,8 +3,8 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-Parts of this page are not built yet: `JsonValue` and polymorphism. Until then the generator reports a compile error for a
-type that asks for one of them.
+Parts of this page are not built yet: `JsonValue` and polymorphism. Until then the
+generator reports a compile error for a type that asks for one of them.
 
 ## Parts and targets
 
