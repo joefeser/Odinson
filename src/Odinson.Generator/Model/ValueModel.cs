@@ -8,6 +8,9 @@ internal sealed record ValueModel(ValueKind Kind, string TypeName, string Readab
 
     public ValueModel? Key { get; init; }
 
+    // Whether objects can be in it, so that it can be part of a cycle. A converter can write anything.
+    public bool CanHoldObjects { get; init; }
+
     // The type whose Read and Write methods stand for the value.
     public string? Converter { get; init; }
 

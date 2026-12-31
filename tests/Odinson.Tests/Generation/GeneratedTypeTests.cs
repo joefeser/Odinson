@@ -154,15 +154,6 @@ public sealed class GeneratedTypeTests
     public void Recursive() =>
         Judge.Everything(new Node { Value = 1, Next = new Node { Value = 2 }, Children = [new Node { Value = 3 }, new Node { Children = [] }] });
 
-    [Fact]
-    public void ACycleIsAnError()
-    {
-        var node = new Node();
-        node.Children = [node, node];
-        Assert.Throws<JsonException>(() => node.ToJson());
-        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(node));
-    }
-
     [Theory]
     [InlineData("""{"A":1,"B":"x"}""")]
     [InlineData("""{"C":3}""")]

@@ -87,6 +87,63 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class B : A { [JsonIgnore] public new int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] abstract partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int K { get; set; } }", "ODIN015 The derived types of 'A' can't be used: its member 'K' has the name of the one that says the type")]
     public void AnUnusableListOfDerivedTypesSaysWhy(string source, string message) => Assert.Equal([message], new Compiled(source).Diagnostics);
 
+    private const string Ignores = "[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]";
+
+    // Where the setting makes a difference, it is the same everywhere in a document.
+    [Theory]
+    [InlineData(Ignores + " partial class A { public List<B>? X { get; set; } } [Json] partial class B { public B? Y { get; set; } }", "A", "B")]
+    [InlineData("[Json] partial class A { public Dictionary<int, B?[]>? X { get; set; } }" + Ignores + " partial class B { public B? Y { get; set; } }", "A", "B")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json] partial class B { public C? Y { get; set; } } [Json] partial class C { public C[]? Z { get; set; } }", "A", "B")]
+    [InlineData(Ignores + " partial class A { public C? X { get; set; } } [Json, JsonDerivedType(typeof(C))] partial class B; [Json] partial class C : B { public B? Y { get; set; } }", "A", "C")]
+    [InlineData(Ignores + " partial class C : B { public B? Y { get; set; } } [Json, JsonDerivedType(typeof(C))] partial class B;", "B", "C")]
+    [InlineData(Ignores + " partial class A { public B X { get; set; } } [Json] partial struct B { public B[]? Y { get; set; } }", "A", "B")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json] partial class B { [JsonConverter(typeof(V))] public int[]? Y { get; set; } } static class V { public static int[]? Read(ref JsonReader r) => null; public static void Write(ref JsonWriter w, int[]? v) { } }", "A", "B")]
+    public void TypesThatHandleCyclesDifferentlySayWhich(string source, string container, string contained) =>
+        Assert.Contains($"ODIN016 '{container}' contains '{contained}', but only one of them has ReferenceHandler = IgnoreCycles in [Json]. It must be on both, or on neither.", new Compiled(source).Diagnostics);
+
+    // Where no cycle is possible, or nothing is written, it makes none.
+    [Theory]
+    [InlineData(Ignores + " partial class A { public A? X { get; set; } public B? Y { get; set; } } [Json] partial class B { public int Z { get; set; } public Odinson.JsonAny J { get; set; } }")]
+    [InlineData("[Json] partial class A { public B? X { get; set; } }" + Ignores + " partial class B { public C? Y { get; set; } public List<C>? Z { get; set; } } [Json] partial class C { public string? S { get; set; } }")]
+    [InlineData(Ignores + " partial class A { [JsonIgnore] public B? X { get; set; } } [Json] partial class B { public B? Y { get; set; } }")]
+    [InlineData(Ignores + " partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)] public B? X { get; set; } } [Json] partial class B { public B? Y { get; set; } }")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json] partial class B { [JsonIgnore] public B? Y { get; set; } }")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json, JsonDerivedType(typeof(B)), JsonDerivedType(typeof(C), \"c\")] partial class B; [Json] partial class C : B { public int Y { get; set; } }")]
+    [InlineData("[Json(ReferenceHandler = JsonKnownReferenceHandler.Unspecified)] partial class A { public A? X { get; set; } }")]
+    public void TypesWithoutCyclesFitAny(string source)
+    {
+        var compiled = new Compiled(source);
+
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+    }
+
+    [Fact]
+    public void ATypeOfALibraryIsLookedAtToo() =>
+        Assert.StartsWith("ODIN016 'A' contains 'B'", Assert.Single(Compiled.Against(
+            "[Json] public partial class B { public B? Y { get; set; } }", Ignores + " partial class A { public B? X { get; set; } }").Diagnostics), StringComparison.Ordinal);
+
+    [Fact]
+    public void PreserveIsNotSupported() =>
+        Assert.Equal(["ODIN017 'A' can't use this ReferenceHandler. Odinson supports IgnoreCycles only. For Preserve, use System.Text.Json."],
+            new Compiled("[Json(ReferenceHandler = JsonKnownReferenceHandler.Preserve)] partial class A;").Diagnostics);
+
+    // What the setting costs is in the types that have it and can hold a cycle.
+    [Fact]
+    public void OnlyTypesThatIgnoreCyclesLookForThem()
+    {
+        const string Source = " partial class A { public int X { get; set; } public List<string>? Y { get; set; } }";
+        Assert.Equal(CodeOf("[Json]" + Source), CodeOf(Ignores + Source));
+        Assert.DoesNotContain("Open", CodeOf("[Json] partial class A { public List<A>? X { get; set; } }"), StringComparison.Ordinal);
+
+        string code = CodeOf(Ignores + " partial class A { public List<A>? X { get; set; } public List<int>? Y { get; set; } }");
+        Assert.Contains("PutStartUnlessOpen((byte)'{', this)", code, StringComparison.Ordinal);
+        Assert.Contains("PutStartUnlessOpen((byte)'[', values)", code, StringComparison.Ordinal);
+        Assert.Contains("PutStart((byte)'[')", code, StringComparison.Ordinal);
+
+        static string CodeOf(string source) => new Compiled(source).Result.GeneratedSources.Single().SourceText.ToString();
+    }
+
     [Fact]
     public void AnOldLanguageVersionSaysSo() =>
         Assert.Equal(["ODIN010 Odinson needs C# 13 or later"], new Compiled("[Json] partial class A;", LanguageVersion.CSharp12).Diagnostics);

@@ -117,6 +117,15 @@ internal sealed class Operations
         return _output.WrittenCount;
     }
 
+    public int WriteDepartmentsSystemTextJson() => Write(Documents.Departments, DepartmentContext.Default.Department);
+
+    public int WriteDepartmentsOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Departments.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
     private int Write<T>(T value, JsonTypeInfo<T> type)
     {
         _output.ResetWrittenCount();

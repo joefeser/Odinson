@@ -119,6 +119,7 @@ readonly struct Odinson.JsonAny : IEquatable<JsonAny>, IJson<JsonAny>
 sealed class Odinson.JsonAttribute : Attribute
   new()
   JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
+  JsonKnownReferenceHandler ReferenceHandler { get; set; }
   Boolean UseStringEnumConverter { get; set; }
 ref struct Odinson.JsonReader
   new(ReadOnlySpan<Byte> utf8Json)
@@ -175,14 +176,17 @@ ref struct Odinson.JsonWriter
   hidden Void End()
   hidden Void EndConverter(JsonConverterCall call)
   hidden Void FailKind()
+  hidden readonly Boolean IsOpen(Object value)
   hidden Void PutBoolean(Boolean value)
   hidden Void PutDecimal(Decimal value)
   hidden Void PutDouble(Double value)
   hidden Void PutEnd(Byte close)
+  hidden Void PutEndOfOpen(Byte close)
   hidden Void PutRaw(scoped ReadOnlySpan<Byte> json)
   hidden Void PutSigned(Int64 value)
   hidden Void PutSingle(Single value)
   hidden Boolean PutStart(Byte open)
+  hidden Boolean PutStartUnlessOpen(Byte open, Object value)
   hidden Void PutString(scoped ReadOnlySpan<Char> text)
   hidden Void PutStringOrNull(String? text)
   hidden Void PutUnsigned(UInt64 value)

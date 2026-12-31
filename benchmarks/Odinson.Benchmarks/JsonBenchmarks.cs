@@ -102,4 +102,10 @@ public class JsonBenchmarks
 
     [Benchmark, BenchmarkCategory("Write tree")]
     public int WriteTreeOdinson() => _operations.WriteTreeOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Write departments")]
+    public int WriteDepartmentsSystemTextJson() => _operations.WriteDepartmentsSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Write departments")]
+    public int WriteDepartmentsOdinson() => _operations.WriteDepartmentsOdinson();
 }

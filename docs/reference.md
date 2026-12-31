@@ -9,6 +9,7 @@
 | `[Json]` | On a `partial` class, record, struct or record struct: adds the methods below |
 | `[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
 | `[Json(UseStringEnumConverter = true)]` | Writes the enums in its members by name. See [Enums by name](usage.md#enums-by-name) |
+| `[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]` | Writes null for an object inside itself. See [Objects that contain themselves](usage.md#objects-that-contain-themselves) |
 
 `System.Text.Json.Serialization` has a class `JsonAttribute` too. The package makes `[Json]`
 mean Odinson's, also in a file that imports both. If C# still reports `CS0104`, both `using`
@@ -144,3 +145,5 @@ The other public methods of both types are for the generated code.
 | ODIN013 | `[JsonNumberHandling]` is on a member that has no numbers | Remove it. On a type it is for all numbers in it |
 | ODIN014 | `[JsonExtensionData]` is on a member that can't be used for it. The message says why | Make it a `Dictionary<string, JsonAny>` with a getter and a setter |
 | ODIN015 | The list of derived types can't be used. The message says why | Each type in it derives from the class with the list, has `[Json]`, isn't abstract and has a name of its own |
+| ODIN016 | A type and one that it contains don't agree on `ReferenceHandler`, and a cycle is possible | Set `IgnoreCycles` on both, or on neither |
+| ODIN017 | The `ReferenceHandler` isn't supported | Use `IgnoreCycles`, or System.Text.Json for `Preserve` |

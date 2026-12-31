@@ -105,7 +105,7 @@ System.Text.Json chooses it.
 The output is byte for byte what System.Text.Json writes by default: declared members
 first and then those of the base class, enums as numbers unless an attribute says otherwise, and everything outside ASCII
 plus `<`, `>`, `&`, `'`, `+` and `` ` `` escaped. NaN and infinity are errors, and so
-is a depth over 64, which is also how a cycle ends. After an error, an
+is a depth over 64, which is also how a cycle ends unless the type has `IgnoreCycles`. After an error, an
 `IBufferWriter<byte>` or a stream may already hold a part of the document.
 
 ## Attributes
@@ -139,6 +139,12 @@ Naming is a setting of the type:
 so it costs nothing at run time. `UseStringEnumConverter = true` is the other one. As the
 option of that name in System.Text.Json, it comes before a converter on the enum and after
 one on the member.
+
+`ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles` is the third. The generated code
+then tells the writer which objects and collections are open, and the writer keeps one place
+for each level, so nothing is looked up in a table. A type without the setting has the same
+code as before. The generator walks the types that a type contains: where a cycle is possible,
+all must have the setting, because else the result would depend on where the cycle begins.
 
 ## Errors
 

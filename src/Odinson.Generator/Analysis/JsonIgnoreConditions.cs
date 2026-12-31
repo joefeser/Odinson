@@ -16,6 +16,8 @@ internal static class JsonIgnoreConditions
     public static int Of(JsonAttributes attributes) =>
         attributes.Has("JsonIgnore") ? attributes.Named<int?>("JsonIgnore", "Condition") ?? Always : Never;
 
+    public static bool IsWritten(JsonAttributes attributes) => Of(attributes) is not (Always or WhenWriting);
+
     public static WriteMode ToWriteMode(int condition, bool canBeNull) => condition switch
     {
         WhenWritingDefault => canBeNull ? WriteMode.WhenNotNull : WriteMode.WhenNotDefault,

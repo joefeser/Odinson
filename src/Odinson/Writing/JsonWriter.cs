@@ -38,6 +38,9 @@ public ref struct JsonWriter
     // Whether the next value of a converter follows another one.
     private bool _isCommaDue;
 
+    // Only for types that ignore cycles.
+    private OpenObjects _open;
+
     // How deep the converter that writes now was called. Only one value belongs there.
     private int _floor;
 
@@ -208,6 +211,35 @@ public ref struct JsonWriter
         _depth++;
         PutByte(open);
         return true;
+    }
+
+    /// <summary>Puts the start of this object or collection, or null if it contains itself. False then, and after an error:
+    /// its content must not be written. Its end is for <see cref="PutEndOfOpen"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool PutStartUnlessOpen(byte open, object value)
+    {
+        if (_open.Contain(value))
+        {
+            WriteNull();
+            return false;
+        }
+
+        if (!PutStart(open))
+            return false;
+        _open.Add(value, _depth);
+        return true;
+    }
+
+    /// <summary>Whether this object or collection contains the value that is written now.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly bool IsOpen(object value) => _open.Contain(value);
+
+    /// <summary>Puts the end of an object or array that began with <see cref="PutStartUnlessOpen"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void PutEndOfOpen(byte close)
+    {
+        _open.Remove(_depth);
+        PutEnd(close);
     }
 
     /// <summary>Puts the end of an object or array.</summary>

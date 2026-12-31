@@ -20,7 +20,8 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
 [Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
 [JSON you don't know](#json-you-dont-know) ·
-[Nested types](#nested-types-and-base-classes) · [Derived types](#derived-types) ·
+[Nested types](#nested-types-and-base-classes) ·
+[Objects that contain themselves](#objects-that-contain-themselves) · [Derived types](#derived-types) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
 
@@ -783,8 +784,70 @@ tests
 ```
 
 Generic types can't have `[Json]`, and a member is read and written as its declared type, unless
-that type [lists its derived types](#derived-types). More than 64 levels of nesting are an error, which is also
-how an object ends that contains itself.
+that type [lists its derived types](#derived-types). More than 64 levels of nesting are an error.
+
+## Objects that contain themselves
+
+A child that knows its parent makes a cycle: the parent has the child, and the child has the
+parent. JSON can't hold that, so writing such an object is a `JsonException` after 64 levels.
+Mostly the link back says nothing that isn't in the JSON already. Leave it out:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+var root = new Folder { Name = "src" };
+root.Folders.Add(new Folder { Name = "docs", Parent = root });
+Console.WriteLine(root.ToJson());
+
+[Json]
+public partial class Folder
+{
+    public string Name { get; set; } = "";
+    public List<Folder> Folders { get; set; } = [];
+
+    [JsonIgnore]
+    public Folder? Parent { get; set; }
+}
+```
+
+```text
+{"Name":"src","Folders":[{"Name":"docs","Folders":[]}]}
+```
+
+Where any object can lead back to any other, let Odinson find the cycles. With `IgnoreCycles`
+an object is written as null inside itself:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+var ann = new Person { Name = "Ann" };
+var bob = new Person { Name = "Bob", Friends = [ann] };
+ann.Friends = [bob, new Person { Name = "Eve" }];
+Console.WriteLine(ann.ToJson());
+
+[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]
+public partial class Person
+{
+    public string Name { get; set; } = "";
+    public List<Person>? Friends { get; set; }
+}
+```
+
+```text
+{"Name":"Ann","Friends":[{"Name":"Bob","Friends":[null]},{"Name":"Eve","Friends":null}]}
+```
+
+- The same object twice side by side is no cycle. It is written twice.
+- `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` leaves such a member out, as
+  it leaves out any other null.
+- The setting must be on all types of a document that can be part of a cycle. If one lacks it,
+  the build says which.
+- Reading doesn't change. The null is read as null, so the link is gone.
+
+Without `IgnoreCycles`, `WriteJson` to a stream may have sent a part of the document before it
+comes to the error. `WriteJsonAsync` to a stream sends nothing until the document is complete.
 
 ## Derived types
 
@@ -873,7 +936,7 @@ and the position counts from the start of the stream.
 | When | Exception |
 | --- | --- |
 | Reading JSON that is wrong or doesn't fit the type | `JsonException` |
-| Writing something nested more than 64 levels deep | `JsonException` |
+| Writing something nested more than 64 levels deep, such as [an object that contains itself](#objects-that-contain-themselves) | `JsonException` |
 | Writing a `double` or `float` that is NaN or infinite | `ArgumentException`, as JSON has no such number |
 | A stream or pipe fails, or you cancel | What the stream throws, `OperationCanceledException` |
 

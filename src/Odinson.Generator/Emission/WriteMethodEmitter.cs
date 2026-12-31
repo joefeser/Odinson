@@ -6,6 +6,8 @@ namespace Odinson.Generator.Emission;
 // Writes WriteJson, or WriteJsonMembers for a listed type, which gets the member that says the type. As soon as one member is always written, the commas after it are known and part of the names.
 internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter values, TypeModel type)
 {
+    private readonly NestingCalls _nesting = new(type.IgnoresCycles && !type.IsValueType);
+
     public void Emit()
     {
         MemberModel[] members = [.. type.Members.Where(static member => member.Write != WriteMode.Never)];
@@ -19,7 +21,7 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
             code.Open($"public {(type.HidesBaseMethods ? "new " : "")}void WriteJson(ref global::Odinson.JsonWriter writer)");
         }
 
-        code.Line("if (!writer.PutStart((byte)'{'))");
+        code.Line($"if (!{_nesting.Start('{', "this")})");
         code.Line("    return;");
 
         int certain = System.Array.FindIndex(members, static member => member.Write == WriteMode.Always);
@@ -43,7 +45,7 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
         }
 
         code.Line();
-        code.Line("writer.PutEnd((byte)'}');");
+        code.Line($"{_nesting.End('}')};");
         code.Close();
     }
 
@@ -53,6 +55,9 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
         string expression = $"this.{member.ClrName}";
         code.Open(member.Write switch
         {
+            // What contains itself is null.
+            WriteMode.WhenNotNull when type.IgnoresCycles && member.Value is { CanHoldObjects: true, Kind: not (ValueKind.Nullable or ValueKind.Converted) } =>
+                $"if ({expression} is {{ }} {kept} && !writer.IsOpen({kept}))",
             WriteMode.WhenNotNull => $"if ({expression} is {{ }} {kept})",
             WriteMode.WhenNotDefault => $"if (!global::System.Collections.Generic.EqualityComparer<{member.Value.TypeName}>.Default.Equals({expression}, default))",
             _ => "",

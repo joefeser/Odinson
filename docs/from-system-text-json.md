@@ -60,7 +60,9 @@ True
 | `DefaultIgnoreCondition` | `[JsonIgnore(Condition = …)]` on the members |
 | `UnmappedMemberHandling` | `[JsonUnmappedMemberHandling]` on the type |
 | `IncludeFields` | `[JsonInclude]` on the fields |
-| `PropertyNameCaseInsensitive`, `WriteIndented`, `AllowTrailingCommas`, `ReadCommentHandling`, `Encoder`, `ReferenceHandler` | Not there. Stay with System.Text.Json where you need them |
+| `PropertyNameCaseInsensitive`, `WriteIndented`, `AllowTrailingCommas`, `ReadCommentHandling`, `Encoder` | Not there. Stay with System.Text.Json where you need them |
+| `ReferenceHandler.IgnoreCycles` | `[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]` on [the types that can be part of a cycle](usage.md#objects-that-contain-themselves) |
+| `ReferenceHandler.Preserve` | Not there, and an error when you build. Stay with System.Text.Json for documents with `$id` and `$ref` |
 | `JsonSerializerDefaults.Web`, which ASP.NET Core uses | `CamelCase` naming. Names are still compared exactly, and a number in a string is an error |
 
 ## What is different
@@ -72,6 +74,10 @@ True
 - **A single huge object needs more memory.** `FromJsonAsync` has the whole document in memory
   before it reads. System.Text.Json reads it in pieces. For many values, both read one at a
   time.
+- **An object that contains itself** is a `JsonException` in both libraries, after 64 levels.
+  With a `JsonSerializerContext`, System.Text.Json can throw an `InvalidOperationException`
+  instead. With `IgnoreCycles` both write the same nulls, and Odinson also finds a cycle that
+  goes through a converter.
 - **JSON lines need white space between values.** `1 2` is two values, `nullnull` is an error.
 - **A collection without a setter** isn't filled by either library. Odinson says so when you
   build.

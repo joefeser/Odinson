@@ -21,6 +21,7 @@ internal static class Allocations
         PrintWrite("WriteChain", 5000, operations.WriteChainSystemTextJson, operations.WriteChainOdinson);
         PrintRead("ReadTree", 50, operations.ReadTreeSystemTextJson, operations.ReadTreeOdinson);
         PrintWrite("WriteTree", 50, operations.WriteTreeSystemTextJson, operations.WriteTreeOdinson);
+        PrintWrite("WriteDepartments", 1000, operations.WriteDepartmentsSystemTextJson, operations.WriteDepartmentsOdinson);
         PrintRead("ReadCatalog", 20, operations.ReadCatalogSystemTextJson, operations.ReadCatalogOdinson);
         PrintWrite("WriteCatalog", 20, operations.WriteCatalogSystemTextJson, operations.WriteCatalogOdinson);
         return 0;
