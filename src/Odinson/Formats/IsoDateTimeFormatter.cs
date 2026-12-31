@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+
 namespace Odinson.Formats;
 
 // Writes the ISO 8601 form that System.Text.Json writes: the round-trip format without the fraction's trailing zeros. The
@@ -9,12 +11,16 @@ internal static class IsoDateTimeFormatter
 
     public const int DateLength = 10;
 
+    private const int OffsetLength = 6;
     private const int FractionStart = 19;
     private const int FractionDigits = 7;
 
     public static int Format(DateTime value, Span<byte> destination)
     {
         destination = destination[..MaxLength];
+        // Only its offset stays, the rest is written over. TimeZoneInfo would bring much more code into a program.
+        if (value.Kind == DateTimeKind.Local)
+            Utf8Formatter.TryFormat(value, destination, out _, 'O');
         int length = FormatWithoutZone(value, destination);
         switch (value.Kind)
         {
@@ -22,7 +28,8 @@ internal static class IsoDateTimeFormatter
                 destination[length] = (byte)'Z';
                 return length + 1;
             case DateTimeKind.Local:
-                return FormatOffset(TimeZoneInfo.Local.GetUtcOffset(value), destination, length);
+                destination[^OffsetLength..].CopyTo(destination[length..]);
+                return length + OffsetLength;
             default:
                 return length;
         }
@@ -88,7 +95,7 @@ internal static class IsoDateTimeFormatter
         PutTwoDigits(destination, at + 1, distance / 60);
         destination[at + 3] = (byte)':';
         PutTwoDigits(destination, at + 4, distance % 60);
-        return at + 6;
+        return at + OffsetLength;
     }
 
     private static void PutTwoDigits(Span<byte> destination, int at, uint value)
