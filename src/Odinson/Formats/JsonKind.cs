@@ -48,7 +48,7 @@ public ref struct JsonKind
 
     private static ReadOnlySpan<byte> Unescape(ReadOnlySpan<byte> json)
     {
-        if (!json.StartsWith("\""u8) || !json.Contains((byte)'\\'))
+        if (!json.Contains((byte)'\\'))
             return json;
         var reader = new JsonReader(json);
         ReadOnlySpan<byte> text = reader.ReadText();

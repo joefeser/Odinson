@@ -108,6 +108,16 @@ public sealed class JsonValueTests
         Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("1").GetString());
         Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("1.0").GetInt32());
         Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("""{"\ud800":1}""").Properties.Count());
+        Assert.ThrowsAny<JsonException>(() => JsonValue.FromJson("""{"\ud800":1}""").Properties.First());
+    }
+
+    // The first error counts.
+    [Fact]
+    public void NoValueIsAnErrorEvenAfterOneInAnother()
+    {
+        JsonValue wrongText = JsonValue.FromJson("""["\ud800"]""");
+        Assert.Throws<InvalidOperationException>(() => new TwoValues(default, wrongText).ToJson());
+        Assert.Throws<JsonException>(() => new TwoValues(wrongText, default).ToJson());
     }
 
     [Fact]
@@ -241,3 +251,6 @@ public sealed class JsonValueTests
         }
     }
 }
+
+[Json]
+public partial record TwoValues(JsonValue First, JsonValue Second);

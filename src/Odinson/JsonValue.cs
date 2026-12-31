@@ -173,7 +173,6 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
         if (!(position == 0 ? reader.EnterObject() : reader.NextProperty()))
             return false;
         string name = reader.ReadKey();
-        reader.ThrowIfFailed();
         property = new(name, Take(ref reader, out position));
         return true;
     }

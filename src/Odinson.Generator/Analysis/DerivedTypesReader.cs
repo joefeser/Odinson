@@ -79,5 +79,4 @@ internal sealed class DerivedTypesReader(INamedTypeSymbol owner, JsonAttributes 
     }
 
     private static string MemberName(JsonAttributes attributes) => attributes.Named<string>(Settings, "TypeDiscriminatorPropertyName") ?? "$type";
-
 }

@@ -15,10 +15,7 @@ internal enum JsonError
     NumberOutOfRange,
     InvalidValue,
     UnknownMember,
-    MissingMembers,
-    UnlistedKind,
-    MissingKind,
-    SecondKind,
-    ConverterReadWrong,
-    ConverterFailed,
+
+    // A JsonFault says which one.
+    Other,
 }

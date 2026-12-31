@@ -99,8 +99,12 @@ public sealed class ConverterTests
 
     // The first error counts, not what a converter makes of it.
     [Fact]
-    public void AConverterCannotHideAnError() =>
-        Assert.StartsWith("This is not a number", Assert.Throws<JsonException>(() => Faulty.FromJson("""{"Hidden":"x"}""")).Message, StringComparison.Ordinal);
+    public void AConverterCannotHideAnError()
+    {
+        var error = Assert.Throws<JsonException>(() => Faulty.FromJson("""{"Hidden":"x"}"""));
+        Assert.StartsWith("This is not a number", error.Message, StringComparison.Ordinal);
+        Assert.Null(error.InnerException);
+    }
 
     [Fact]
     public void EveryMethodForConvertersThrowsAtOnce()

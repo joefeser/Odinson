@@ -11,7 +11,7 @@ internal static class JsonCopy
     {
         if (json.IsEmpty)
         {
-            writer.Fail(JsonWriteError.NoValue);
+            writer.Fail(new InvalidOperationException("A JsonValue without a value can't be written."));
             return;
         }
 
@@ -20,7 +20,7 @@ internal static class JsonCopy
 
         // The value is known to be JSON, but nobody has looked into its strings yet.
         if (reader.Failed)
-            writer.Fail(JsonWriteError.InvalidText);
+            writer.Fail(new JsonException("A JsonValue holds text that is not valid UTF-8 or half of a surrogate pair."));
     }
 
     private static void CopyValue(ref JsonReader reader, ref JsonWriter writer)

@@ -7,8 +7,7 @@ internal enum JsonWriteError
     BufferTooSmall,
     TooDeep,
     NotFinite,
-    ConverterWroteWrong,
-    InvalidText,
-    NoValue,
-    UnlistedKind,
+
+    // Only some programs can have it. Its exception is made where it is found, so that the others don't contain it.
+    Other,
 }

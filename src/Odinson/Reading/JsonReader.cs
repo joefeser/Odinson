@@ -20,8 +20,8 @@ public ref partial struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
-    // The names of the members that an object lacks, or what a converter threw. For those errors only.
-    private object? _detail;
+    // For JsonError.Other only.
+    private JsonFault? _fault;
 
     // How deep the converter that reads now was called. It can't leave the object or array around its value.
     private int _floor;
@@ -270,8 +270,7 @@ public ref partial struct JsonReader
                 present.Add(name);
         }
 
-        _detail = string.Join(", ", present);
-        Fail(JsonError.MissingMembers);
+        Fail(new JsonFault($"The object lacks required members: {string.Join(", ", present)}."), _position);
     }
 
     /// <summary>Stops at a member that its type does not know.</summary>
@@ -283,8 +282,7 @@ public ref partial struct JsonReader
     public void FailKind(scoped ReadOnlySpan<byte> kind)
     {
         Peek();
-        _detail = Encoding.UTF8.GetString(kind);
-        Fail(JsonError.UnlistedKind);
+        Fail(new JsonFault($"The object is of a type that is not in the list of derived types: {Encoding.UTF8.GetString(kind)}."), _position);
     }
 
     /// <summary>Stops at an object that doesn't say which type it is, unless it has another error.</summary>
@@ -294,7 +292,7 @@ public ref partial struct JsonReader
         Peek();
         int start = _position;
         Skip();
-        Fail(JsonError.MissingKind, start);
+        Fail(new JsonFault("The object doesn't say which derived type it is, and the type itself is abstract."), start);
     }
 
     /// <summary>Reads a string or null.</summary>
@@ -316,7 +314,7 @@ public ref partial struct JsonReader
         if (Peek() >= 0)
             Fail(JsonError.DataAfterValue);
         if (Failed)
-            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _detail);
+            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _fault);
     }
 
     /// <summary>Throws the first error if there was one.</summary>
@@ -324,7 +322,7 @@ public ref partial struct JsonReader
     public readonly void ThrowIfFailed()
     {
         if (Failed)
-            JsonErrors.Throw(_json, _error, _errorPosition, _detail);
+            JsonErrors.Throw(_json, _error, _errorPosition, _fault);
     }
 
     // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.
@@ -360,7 +358,7 @@ public ref partial struct JsonReader
         return Failed ? default : _json[range];
     }
 
-    internal void FailSecondKind() => Fail(JsonError.SecondKind);
+    internal void FailSecondKind() => Fail(new JsonFault("The object says twice which type it is."), _position);
 
     // A name was not UTF-8. Its value comes next.
     internal void FailName() => Fail(JsonError.InvalidText);
@@ -536,6 +534,13 @@ public ref partial struct JsonReader
         Fail(_position == _json.Length ? JsonError.UnexpectedEnd : otherwise);
 
     private void Fail(JsonError error) => Fail(error, _position);
+
+    private void Fail(JsonFault fault, int position)
+    {
+        if (!Failed)
+            _fault = fault;
+        Fail(JsonError.Other, position);
+    }
 
     // Going to the end makes every further call stop at once.
     private void Fail(JsonError error, int position)

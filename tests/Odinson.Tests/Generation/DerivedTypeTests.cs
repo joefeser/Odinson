@@ -160,6 +160,9 @@ public sealed class DerivedTypeTests
         Assert.Equal("$.A", missing.Path);
         Assert.Contains("too early", Assert.ThrowsAny<JsonException>(() => AbstractAnimal.FromJson("""{"Name":""")).Message, StringComparison.Ordinal);
         Assert.Contains("twice", Assert.ThrowsAny<JsonException>(() => Animal.FromJson("""{"$type":"dog","$type":"dog"}""")).Message, StringComparison.Ordinal);
+
+        // An abstract type can only be written.
+        Assert.ThrowsAny<JsonException>(() => WritesNearest.FromJson("""{"$type":"base"}"""));
         Assert.Contains("list of derived types", Assert.Throws<NotSupportedException>(((Animal)new Fish()).ToJson).Message, StringComparison.Ordinal);
     }
 
@@ -298,6 +301,7 @@ public partial class Unlisted : AbstractAnimal;
 [JsonDerivedType(typeof(NearestA), "dog")]
 [JsonDerivedType(typeof(NearestB), "cat")]
 [JsonDerivedType(typeof(NearestD), "none")]
+[JsonDerivedType(typeof(NearestBase), "base")]
 public partial class WritesNearest
 {
     public int P { get; set; }

@@ -3,6 +3,7 @@ using System.Buffers.Text;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.Unicode;
 using Odinson.Writing;
 
@@ -27,6 +28,9 @@ public ref struct JsonWriter
     private int _position;
     private int _depth;
     private JsonWriteError _error;
+
+    // For JsonWriteError.Other only.
+    private Exception? _other;
 
     // Whether the next value of a converter follows another one.
     private bool _isCommaDue;
@@ -164,7 +168,7 @@ public ref struct JsonWriter
     {
         // A comma is due after a whole value only.
         if (_depth != _floor || !_isCommaDue)
-            Fail(JsonWriteError.ConverterWroteWrong);
+            Fail(WroteWrong());
         _floor = outer;
     }
 
@@ -337,7 +341,7 @@ public ref struct JsonWriter
     public void End()
     {
         if (_error != JsonWriteError.None)
-            JsonWriteErrors.Throw(_error);
+            JsonWriteErrors.Throw(_error, _other);
         HandOver();
         _buffer = default;
     }
@@ -348,7 +352,7 @@ public ref struct JsonWriter
     {
         bytesWritten = _position;
         if (_error is not (JsonWriteError.None or JsonWriteError.BufferTooSmall))
-            JsonWriteErrors.Throw(_error);
+            JsonWriteErrors.Throw(_error, _other);
         return _error == JsonWriteError.None;
     }
 
@@ -392,7 +396,7 @@ public ref struct JsonWriter
         }
         else
         {
-            Fail(JsonWriteError.InvalidText);
+            Fail(new JsonException("A JsonValue holds text that is not valid UTF-8 or half of a surrogate pair."));
         }
 
         _isCommaDue = true;
@@ -403,7 +407,7 @@ public ref struct JsonWriter
         if (!_isCommaDue)
             return;
         if (_depth == _floor)
-            Fail(JsonWriteError.ConverterWroteWrong);
+            Fail(WroteWrong());
         else
             PutRaw(","u8);
     }
@@ -444,7 +448,16 @@ public ref struct JsonWriter
 
     /// <summary>Stops at an object of a derived type that is not listed.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void FailKind() => Fail(JsonWriteError.UnlistedKind);
+    public void FailKind() => Fail(new NotSupportedException("The object is of a type that is not in the list of derived types."));
+
+    private static JsonException WroteWrong() => new("The converter wrote too much or not enough.");
+
+    internal void Fail(Exception other)
+    {
+        if (_error == JsonWriteError.None)
+            _other = other;
+        Fail(JsonWriteError.Other);
+    }
 
     // Without a buffer every further call stops at once.
     internal void Fail(JsonWriteError error)

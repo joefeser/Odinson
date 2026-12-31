@@ -170,7 +170,7 @@ public ref partial struct JsonReader
     public void EndConverter(JsonConverterCall call)
     {
         if (!Failed && (_position == call.Position || _depth != _floor))
-            Fail(JsonError.ConverterReadWrong, call.Position);
+            Fail(ReadWrong(), call.Position);
         _floor = call.Floor;
     }
 
@@ -182,10 +182,9 @@ public ref partial struct JsonReader
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void FailConverter(JsonConverterCall call, JsonException error)
     {
-        if (Failed)
-            return;
-        _detail = error;
-        Fail(JsonError.ConverterFailed, call.Position);
+        // An exception that got no text has one that says nothing.
+        bool saysWhy = error.Message != new JsonException().Message;
+        Fail(new JsonFault(saysWhy ? error.Message : "The converter can't use this value.", error), call.Position);
     }
 
     // The methods for generated code leave a fraction or an exponent for the next call to stop at. A converter would see
@@ -196,11 +195,13 @@ public ref partial struct JsonReader
             Fail(JsonError.InvalidNumber);
     }
 
+    private static JsonFault ReadWrong() => new("The converter read too much or not enough.");
+
     private void StayInside()
     {
         if (_depth > _floor)
             return;
-        Fail(JsonError.ConverterReadWrong);
+        Fail(ReadWrong(), _position);
         ThrowIfFailed();
     }
 }
