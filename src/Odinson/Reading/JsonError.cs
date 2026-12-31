@@ -13,4 +13,5 @@ internal enum JsonError
     InvalidText,
     InvalidNumber,
     NumberOutOfRange,
+    InvalidValue,
 }

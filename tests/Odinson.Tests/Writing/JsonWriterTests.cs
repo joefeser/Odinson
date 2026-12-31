@@ -15,18 +15,16 @@ public class JsonWriterTests
             AssertText($"a{(char)character}b");
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("plain")]
-    [InlineData("\ud83d\ude00")]
-    [InlineData("\ud83d\ud83d\ude00\ude00")]
-    [InlineData("x\ud83d")]
-    [InlineData("\ude00\ud83d")]
-    [InlineData("\"\\/\b\f\n\r\t\0")]
-    public void ATextIsWrittenAsTheReferenceWritesIt(string text)
+    // Not a theory: an attribute can't hold half of a surrogate pair.
+    [Fact]
+    public void ATextIsWrittenAsTheReferenceWritesIt()
     {
-        AssertText(text);
-        AssertText(new string('a', 250) + text + new string('é', 300) + text + new string('b', 1000));
+        string[] texts = ["", "plain", "\ud83d\ude00", "\ud83d\ud83d\ude00\ude00", "x\ud83d", "\ude00\ud83d", "\"\\/\b\f\n\r\t\0"];
+        foreach (string text in texts)
+        {
+            AssertText(text);
+            AssertText(new string('a', 250) + text + new string('é', 300) + text + new string('b', 1000));
+        }
     }
 
     [Fact]
@@ -76,6 +74,33 @@ public class JsonWriterTests
             writer.WriteNumber(1.5m);
             writer.WriteEndObject();
         });
+
+    // Generated code puts its own commas, and a converter that it calls starts without one.
+    [Fact]
+    public void AConverterWritesBetweenGeneratedParts() =>
+        AssertWritten("""{"a":1,"b":[2,{},3]}"""u8, static (ref JsonWriter writer) =>
+        {
+            writer.PutStart((byte)'{');
+            writer.PutRaw("\"a\":"u8);
+            writer.WriteNumber(1);
+            writer.PutRaw(",\"b\":"u8);
+            writer.WriteStartArray();
+            writer.WriteNumber(2);
+            writer.PutStart((byte)'{');
+            writer.PutEnd((byte)'}');
+            writer.WriteNumber(3);
+            writer.WriteEndArray();
+            writer.PutEnd((byte)'}');
+        });
+
+    [Fact]
+    public void TheFirstErrorCounts()
+    {
+        var writer = new JsonWriter(new byte[2]);
+        writer.WriteString("abc");
+        writer.WriteNumber(double.NaN);
+        Assert.False(writer.TryEnd(out _));
+    }
 
     [Theory]
     [InlineData(64)]

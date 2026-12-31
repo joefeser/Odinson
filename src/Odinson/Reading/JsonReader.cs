@@ -19,6 +19,9 @@ public ref struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
+    // Where the last string began, for an error that is found after reading it.
+    private int _valueStart;
+
     /// <summary>Starts at the first byte of a document.</summary>
     public JsonReader(ReadOnlySpan<byte> utf8Json) => _json = utf8Json;
 
@@ -159,9 +162,9 @@ public ref struct JsonReader
     public string ReadString()
     {
         ReadOnlySpan<byte> raw = ReadRawString(out TextTraits traits);
-        int start = _position - raw.Length - 2;
+        _valueStart = _position - raw.Length - 2;
         if (!TextDecoder.TryGetString(raw, traits, out string text))
-            Fail(JsonError.InvalidText, start);
+            Fail(JsonError.InvalidText, _valueStart);
         return text;
     }
 
@@ -227,6 +230,19 @@ public ref struct JsonReader
         if (Failed)
             JsonErrors.Throw(_json, _error, _errorPosition);
     }
+
+    // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.
+    internal ReadOnlySpan<byte> ReadText()
+    {
+        ReadOnlySpan<byte> raw = ReadRawString(out TextTraits traits);
+        _valueStart = _position - raw.Length - 2;
+        if ((traits & TextTraits.Escaped) != 0 && !TextDecoder.TryUnescape(raw, out raw))
+            FailValue();
+        return raw;
+    }
+
+    // The string just read is not one of its type's.
+    internal void FailValue() => Fail(JsonError.InvalidValue, _valueStart);
 
     // The next byte that is not white space, or -1 at the end.
     private int Peek()

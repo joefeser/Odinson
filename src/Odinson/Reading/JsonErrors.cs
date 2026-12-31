@@ -29,6 +29,7 @@ internal static class JsonErrors
         JsonError.InvalidText => "A string contains invalid UTF-8 or half of a surrogate pair.",
         JsonError.InvalidNumber => "This is not a number of the expected kind.",
         JsonError.NumberOutOfRange => "The number does not fit the type.",
+        JsonError.InvalidValue => "The string does not have the form that the type needs.",
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }
