@@ -1,7 +1,7 @@
 namespace Odinson.Writing;
 
 // Why writing stopped. The writer keeps the first one.
-internal enum JsonWriteError
+internal enum JsonWriteError : byte
 {
     None,
     BufferTooSmall,

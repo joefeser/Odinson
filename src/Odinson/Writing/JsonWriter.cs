@@ -405,8 +405,14 @@ public ref struct JsonWriter
 
     private void BeginValue()
     {
-        if (!_isCommaDue)
-            return;
+        if (_isCommaDue)
+            Separate();
+    }
+
+    // Only converters need it, as generated code puts its commas itself. Inlined, it would slow every start of an object.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Separate()
+    {
         if (_depth == _floor)
             Fail(WroteWrong());
         else
