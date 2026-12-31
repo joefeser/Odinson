@@ -46,7 +46,10 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
                 Report(Diagnostics.NotPartial, level, level.Name);
         }
 
-        CheckAttributes(type, new JsonAttributes(type));
+        var attributes = new JsonAttributes(type);
+        CheckAttributes(type, attributes);
+        if (attributes.Has("JsonConverter"))
+            Report(Diagnostics.UnsupportedAttribute, type, type.Name, "JsonConverter");
     }
 
     private TypeModel CreateModel(INamedTypeSymbol type)
@@ -96,9 +99,13 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             Report(Diagnostics.RequiredIsIgnored, found.Symbol, shown);
         if (condition == JsonIgnoreConditions.Always)
             return null;
-        if (ValueClassifier.Classify(found.Type) is not { } value)
+        var converters = new ConverterReader(compilation, type);
+        if (new ValueClassifier(converters).Classify(found.Type, found.Attributes) is not { } value)
         {
-            Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString());
+            if (converters.Problem is { } problem)
+                Report(Diagnostics.UnusableConverter, found.Symbol, shown, problem.Converter, problem.Reason);
+            else
+                Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString());
             return null;
         }
 

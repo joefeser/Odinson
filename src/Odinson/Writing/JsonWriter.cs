@@ -9,8 +9,8 @@ namespace Odinson;
 /// <summary>Writes JSON as UTF-8 bytes.</summary>
 /// <remarks>
 /// The methods that begin with Write are for converters and put the commas themselves. Those that begin with Put are for
-/// generated code, which knows where commas belong. None of them throws: after an error they do nothing, and the end of
-/// the document throws.
+/// generated code, which knows where commas belong. After an error they do nothing, and the end of the document throws.
+/// Only the start of an object or array throws at once if it is nested too deep.
 /// </remarks>
 public ref struct JsonWriter
 {
@@ -29,6 +29,9 @@ public ref struct JsonWriter
     // Whether the next value of a converter follows another one.
     private bool _isCommaDue;
 
+    // How deep the converter that writes now was called. Only one value belongs there.
+    private int _floor;
+
     /// <summary>Writes to an output that grows.</summary>
     public JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
 
@@ -40,13 +43,13 @@ public ref struct JsonWriter
     public JsonWriter(Span<byte> destination) => _buffer = destination;
 
     /// <summary>Writes the start of an object.</summary>
-    public void WriteStartObject() => PutStart((byte)'{');
+    public void WriteStartObject() => WriteStart((byte)'{');
 
     /// <summary>Writes the end of an object.</summary>
     public void WriteEndObject() => PutEnd((byte)'}');
 
     /// <summary>Writes the start of an array.</summary>
-    public void WriteStartArray() => PutStart((byte)'[');
+    public void WriteStartArray() => WriteStart((byte)'[');
 
     /// <summary>Writes the end of an array.</summary>
     public void WriteEndArray() => PutEnd((byte)']');
@@ -134,6 +137,35 @@ public ref struct JsonWriter
         _isCommaDue = true;
     }
 
+    /// <summary>Writes a value of a type with [Json], or null.</summary>
+    public void WriteValue<T>(T? value)
+        where T : IJson<T>
+    {
+        if (value is null)
+            WriteNull();
+        else
+            value.WriteJson(ref this);
+    }
+
+    /// <summary>Comes before a converter's call. The result is for <see cref="EndConverter"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public int StartConverter()
+    {
+        int outer = _floor;
+        _floor = _depth;
+        return outer;
+    }
+
+    /// <summary>Comes after a converter's call. Stops if it did not write exactly one value.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void EndConverter(int outer)
+    {
+        // A comma is due after a whole value only.
+        if (_depth != _floor || !_isCommaDue)
+            Fail(JsonWriteError.ConverterWroteWrong);
+        _floor = outer;
+    }
+
     /// <summary>Puts bytes that are JSON already. A comma that belongs here is part of them.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutRaw(scoped ReadOnlySpan<byte> json)
@@ -151,9 +183,9 @@ public ref struct JsonWriter
     public bool PutStart(byte open)
     {
         // Without this, objects that contain each other would be visited again and again on the way back.
+        BeginValue();
         if (_error != JsonWriteError.None)
             return false;
-        BeginValue();
         if (_depth == MaxDepth)
         {
             Fail(JsonWriteError.TooDeep);
@@ -326,9 +358,21 @@ public ref struct JsonWriter
         return read;
     }
 
+    // A converter does not learn of an error and goes on. So the depth counts on, or converters that call each other for
+    // values that contain each other would never end.
+    private void WriteStart(byte open)
+    {
+        if (!PutStart(open) && ++_depth > MaxDepth)
+            JsonWriteErrors.Throw(JsonWriteError.TooDeep);
+    }
+
     private void BeginValue()
     {
-        if (_isCommaDue)
+        if (!_isCommaDue)
+            return;
+        if (_depth == _floor)
+            Fail(JsonWriteError.ConverterWroteWrong);
+        else
             PutRaw(","u8);
     }
 

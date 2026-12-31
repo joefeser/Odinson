@@ -4,7 +4,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Emission;
 
 // The expression that reads a value.
-internal sealed class ValueReadEmitter(CollectionMethods collections)
+internal sealed class ValueReadEmitter(ValueMethods methods)
 {
     private const string Formats = "global::Odinson.Formats.JsonFormat";
 
@@ -37,7 +37,7 @@ internal sealed class ValueReadEmitter(CollectionMethods collections)
         ValueKind.Enum => $"({value.TypeName}){ReadPresent(value.Element!)}",
         ValueKind.Nullable => ReadPresent(value.Element!),
         ValueKind.JsonType => $"{value.TypeName}.ReadJson(ref reader)",
-        ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary => $"Read{collections.NameOf(value)}(ref reader)",
+        ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary or ValueKind.Converted => $"Read{methods.NameOf(value)}(ref reader)",
         ValueKind.Char or ValueKind.Guid or ValueKind.DateTime or ValueKind.DateTimeOffset or ValueKind.DateOnly or ValueKind.TimeOnly or
             ValueKind.TimeSpan or ValueKind.Bytes or ValueKind.Uri or ValueKind.Version => $"{Formats}.Read{value.Kind}(ref reader)",
         _ => throw new ArgumentOutOfRangeException(nameof(value), value.Kind, null),

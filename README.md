@@ -143,11 +143,30 @@ program.
 It needs .NET 10 or later, and C# 13 or later. [The design](docs/design.md) says what
 happens for every kind of input: Odinson follows the defaults of System.Text.Json.
 
+## Your own formats
+
+A converter is two static methods. The generated code calls them directly, so your format
+is as fast as a built-in one:
+
+```csharp
+[JsonConverter(typeof(CelsiusConverter))]
+public readonly record struct Celsius(double Degrees);
+
+public static class CelsiusConverter
+{
+    public static Celsius Read(ref JsonReader reader) => new(reader.GetDouble());
+
+    public static void Write(ref JsonWriter writer, Celsius value) => writer.WriteNumber(value.Degrees);
+}
+```
+
+Put `[JsonConverter]` on the type, or on one property to change only that one. Objects,
+arrays and errors are in [the design](docs/design.md#converters).
+
 ## Coming
 
 In the next previews, about in this order:
 
-- **Your own formats:** a converter is two static methods, called directly.
 - **Enums by name** and numbers in strings.
 - **Free-form JSON:** a small `JsonValue` struct for when you don't know what is coming.
 - **Polymorphism:** list the derived types once. The type's name may stand anywhere in the

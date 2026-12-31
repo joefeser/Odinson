@@ -7,4 +7,5 @@ internal enum JsonWriteError
     BufferTooSmall,
     TooDeep,
     NotFinite,
+    ConverterWroteWrong,
 }

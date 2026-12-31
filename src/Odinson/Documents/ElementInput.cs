@@ -74,8 +74,20 @@ internal sealed class ElementInput(Stream stream) : IDisposable
     {
         ReadOnlySpan<byte> json = _buffer.Unread[..length];
         var reader = new JsonReader(json, depth);
-        T? value = JsonSource.ReadValue<T>(ref reader);
-        reader.EndInside(new JsonOrigin(_line, _column, index));
+        var origin = new JsonOrigin(_line, _column, index);
+        T? value;
+        try
+        {
+            value = JsonSource.ReadValue<T>(ref reader);
+        }
+        catch (JsonException) when (reader.Failed)
+        {
+            // A converter stopped at an error, which only knows its place inside this value.
+            reader.EndInside(origin);
+            throw;
+        }
+
+        reader.EndInside(origin);
         Use(length);
         return value;
     }

@@ -20,6 +20,8 @@ internal sealed class Compiled
         global using System.Threading.Tasks;
         global using System.Text.Json.Serialization;
         global using JsonAttribute = Odinson.JsonAttribute;
+        global using JsonReader = Odinson.JsonReader;
+        global using JsonWriter = Odinson.JsonWriter;
         """;
 
     private static readonly ImmutableArray<MetadataReference> References =

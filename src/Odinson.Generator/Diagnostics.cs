@@ -40,10 +40,13 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor RequiredIsIgnored = Error("ODIN011", "A required member is not read",
         "'{0}' is required, so it can't be left out of what is read");
 
+    public static readonly DiagnosticDescriptor UnusableConverter = Error("ODIN012", "The converter can't be used",
+        "The converter '{1}' of '{0}' can't be used: {2}");
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
-        RequiredIsIgnored,
+        RequiredIsIgnored, UnusableConverter,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

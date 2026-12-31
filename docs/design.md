@@ -3,8 +3,8 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-Parts of this page are not built yet: converters, enums by name, `JsonNumberHandling`,
-`JsonValue` and polymorphism. Until then the generator reports a compile error for a
+Parts of this page are not built yet: enums by name, `JsonNumberHandling`, `JsonValue`
+and polymorphism. Until then the generator reports a compile error for a
 type that asks for one of them.
 
 ## Parts and targets
@@ -125,14 +125,53 @@ so it costs nothing at run time.
 
 ## Errors
 
-The reader and writer work on spans, allocate nothing and never throw. The first
-error is kept as a state with its position, every later call returns at once, and the
+In generated code, the reader and writer work on spans, allocate nothing and never throw.
+The first error is kept as a state with its position, every later call returns at once, and the
 entry method throws one `JsonException`. It carries line, position and path. The path
 is found by scanning the document again up to the error, so reading pays nothing for
 it.
 
 A converter must not see made-up values after an error. The methods it calls, such as
 `reader.GetDecimal()`, therefore throw at once.
+
+## Converters
+
+A converter is a type with two static methods. `[JsonConverter]` names it, on a member or
+on the type of the value; the member's own comes first.
+
+```csharp
+[JsonConverter(typeof(CelsiusConverter))]
+public readonly record struct Celsius(double Degrees);
+
+public static class CelsiusConverter
+{
+    public static Celsius Read(ref JsonReader reader) => new(reader.GetDouble());
+
+    public static void Write(ref JsonWriter writer, Celsius value) => writer.WriteNumber(value.Degrees);
+}
+```
+
+The generated code calls them directly, so there is no object to create, no boxing and
+no virtual call. A converter for System.Text.Json has instance methods and other types for
+its reader and writer. Odinson can't call it, and says so when you build. One class can
+hold both kinds, because the methods don't get in each other's way.
+
+| | |
+| --- | --- |
+| The value's type | Exactly the type of the member. A converter for `T` also serves `T?` if `T` is a value type |
+| `null` | Handled before the converter for a class and for `T?`. A converter for a struct sees it, as in System.Text.Json |
+| Elements | A converter on a type also works in lists, dictionaries and other `[Json]` types |
+| Objects | `for (bool more = reader.EnterObject(); more; more = reader.NextProperty())`, with `GetPropertyName()` and then the value |
+| Arrays | The same with `EnterArray()` and `NextItem()` |
+| Nested `[Json]` types | `reader.GetValue<T>()` and `writer.WriteValue(value)` |
+| What it must do | Read exactly one value and write exactly one. Anything else is an error, so a wrong converter can't damage the document around it |
+| Its own errors | `throw new JsonException("…")`. Odinson adds line, position and path. Exceptions of other types pass through |
+
+The writer puts the commas. If writing fails, for example because a buffer is full, the
+writer's methods do nothing from then on and the call ends with the error. Only a value
+nested too deep throws at once, because a converter that follows a cycle would never end.
+
+A `[Json]` type can't have a converter itself: it has generated code already.
 
 ## Async
 

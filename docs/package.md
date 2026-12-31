@@ -20,6 +20,7 @@ string json = order!.ToJson();
   collections and dictionaries.
 - `[JsonPropertyName]`, `[JsonIgnore]` and other attributes of
   `System.Text.Json.Serialization` keep their meaning.
+- Your own formats: a converter is two static methods, called directly.
 - Generated C# without reflection, for Native AOT, trimming and WebAssembly too.
 
 Input is treated as System.Text.Json treats it by default. This is a preview: names can

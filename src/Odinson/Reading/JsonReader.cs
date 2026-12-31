@@ -9,7 +9,7 @@ namespace Odinson;
 /// The methods that begin with Get are for converters and throw at the first error. The others are for generated code:
 /// they never throw. After an error they return default values at once, and <see cref="End"/> throws.
 /// </remarks>
-public ref struct JsonReader
+public ref partial struct JsonReader
 {
     private const int MaxDepth = 64;
 
@@ -19,8 +19,11 @@ public ref struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
-    // The members that an object lacks, for that error only.
-    private string? _missing;
+    // The names of the members that an object lacks, or what a converter threw. For those errors only.
+    private object? _detail;
+
+    // How deep the converter that reads now was called. It can't leave the object or array around its value.
+    private int _floor;
 
     // Where the last string began, for an error that is found after reading it.
     private int _valueStart;
@@ -265,7 +268,7 @@ public ref struct JsonReader
                 present.Add(name);
         }
 
-        _missing = string.Join(", ", present);
+        _detail = string.Join(", ", present);
         Fail(JsonError.MissingMembers);
     }
 
@@ -292,7 +295,7 @@ public ref struct JsonReader
         if (Peek() >= 0)
             Fail(JsonError.DataAfterValue);
         if (Failed)
-            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _missing);
+            JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _detail);
     }
 
     /// <summary>Throws the first error if there was one.</summary>
@@ -300,7 +303,7 @@ public ref struct JsonReader
     public readonly void ThrowIfFailed()
     {
         if (Failed)
-            JsonErrors.Throw(_json, _error, _errorPosition, _missing);
+            JsonErrors.Throw(_json, _error, _errorPosition, _detail);
     }
 
     // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.
