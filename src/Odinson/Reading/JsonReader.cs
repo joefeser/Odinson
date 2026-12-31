@@ -339,10 +339,18 @@ public ref partial struct JsonReader
     // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.
     internal ReadOnlySpan<byte> ReadText()
     {
+        ReadOnlySpan<byte> raw = ReadRawText(out bool isEscaped);
+        if (isEscaped && !TextDecoder.TryUnescape(raw, out raw))
+            FailValue();
+        return raw;
+    }
+
+    // The same as it stands in the document.
+    internal ReadOnlySpan<byte> ReadRawText(out bool isEscaped)
+    {
         ReadOnlySpan<byte> raw = ReadRawString(out TextTraits traits);
         _valueStart = _position - raw.Length - 2;
-        if ((traits & TextTraits.Escaped) != 0 && !TextDecoder.TryUnescape(raw, out raw))
-            FailValue();
+        isEscaped = (traits & TextTraits.Escaped) != 0;
         return raw;
     }
 
