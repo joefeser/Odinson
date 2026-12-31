@@ -49,12 +49,27 @@ internal sealed class Compiled
     // As in a project without implicit usings: the package's own alias, and what the source itself imports.
     public static Compiled OnItsOwn(string source) => new(source, LanguageVersion.CSharp14, ["global using JsonAttribute = Odinson.JsonAttribute;"]);
 
+    // As a project called Sample that refers to a library, which is compiled with the generator too.
+    public static Compiled Against(string library, string source)
+    {
+        var first = new Compiled(library);
+        Assert.Empty(first.Problems);
+        using var image = new MemoryStream();
+        first.Emit(image, "Library");
+        return new(source, LanguageVersion.CSharp14, [Usings], [MetadataReference.CreateFromImage(image.ToArray())]);
+    }
+
     private Compiled(string source, LanguageVersion version, params string[] others)
+        : this(source, version, others, [])
+    {
+    }
+
+    private Compiled(string source, LanguageVersion version, string[] others, MetadataReference[] libraries)
     {
         _options = new CSharpParseOptions(version);
         SyntaxTree sample = Parse(source, "Sample.cs");
         OutputKind kind = sample.GetRoot().ChildNodes().Any(static node => node is GlobalStatementSyntax) ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
-        _compilation = CSharpCompilation.Create("Sample", [.. others.Select((other, i) => Parse(other, $"Other{i}.cs")), sample], References,
+        _compilation = CSharpCompilation.Create("Sample", [.. others.Select((other, i) => Parse(other, $"Other{i}.cs")), sample], [.. References, .. libraries],
             new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable));
         _driver = CSharpGeneratorDriver.Create([new OdinsonGenerator().AsSourceGenerator()], parseOptions: _options,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
@@ -83,10 +98,15 @@ internal sealed class Compiled
     public Assembly Load()
     {
         using var image = new MemoryStream();
-        Compilation output = _compilation.AddSyntaxTrees(Result.GeneratedSources.Select(static source => source.SyntaxTree));
+        Emit(image, "Sample");
+        return Assembly.Load(image.ToArray());
+    }
+
+    private void Emit(MemoryStream image, string name)
+    {
+        Compilation output = _compilation.AddSyntaxTrees(Result.GeneratedSources.Select(static source => source.SyntaxTree)).WithAssemblyName(name);
         EmitResult emitted = output.Emit(image);
         Assert.True(emitted.Success, string.Join('\n', emitted.Diagnostics));
-        return Assembly.Load(image.ToArray());
     }
 
     private SyntaxTree Parse(string source, string path) => CSharpSyntaxTree.ParseText(source, _options, path);

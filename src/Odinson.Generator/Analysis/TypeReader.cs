@@ -96,7 +96,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (derived.Problem is { } trouble)
             Report(Diagnostics.UnusableDerivedTypes, type, type.Name, trouble);
 
-        INamedTypeSymbol[] listedBases = [.. Bases(type).Where(static level => ValueClassifier.HasJsonAttribute(level) && DerivedTypesReader.IsListed(level))];
+        INamedTypeSymbol[] listedBases = [.. Bases(type).Where(level => ValueClassifier.HasJsonAttribute(level) && DerivedTypesReader.IsListed(level) && ShowsInternals(level))];
         return new TypeModel(SymbolNames.Of(type), $"{FileName(type)}.Json.g.cs", type.IsValueType)
         {
             Namespace = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat),
@@ -114,6 +114,10 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             HidesBaseMethods = Bases(type).Any(ValueClassifier.HasJsonAttribute),
         };
     }
+
+    // Whether what is internal in the type can be used in this compilation.
+    private bool ShowsInternals(INamedTypeSymbol type) =>
+        SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly) || type.ContainingAssembly.GivesAccessTo(compilation.Assembly);
 
     private static string NameOf(FoundMember found, JsonSettings settings) =>
         found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(settings.PropertyNamingPolicy, found.Symbol.Name);

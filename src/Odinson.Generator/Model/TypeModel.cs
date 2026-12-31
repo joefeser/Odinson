@@ -31,7 +31,7 @@ internal sealed record TypeModel(string TypeName, string FileName, bool IsValueT
     // the type with the list calls.
     public bool IsListed { get; init; }
 
-    // Whether a base type has the method that writes them too.
+    // Whether a base type has the method that writes them too, where this one can see it.
     public bool HidesListedWriting { get; init; }
 
     // The same for reading, which an abstract type can't do.
