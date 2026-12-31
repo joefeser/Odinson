@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Odinson.Reading;
 
@@ -45,10 +47,40 @@ internal static class StringScanner
         }
     }
 
-    // The next quote, backslash or control character, or the end.
-    private static int FindStop(ReadOnlySpan<byte> json, int position, ref TextTraits traits)
+    // The next quote, backslash or control character, or the end. A tiny document never enters the loop over vectors.
+    private static int FindStop(ReadOnlySpan<byte> json, int position, ref TextTraits traits) =>
+        json.Length - position >= Vector128<byte>.Count
+            ? FindStopByVectors(json, position, ref traits)
+            : FindStopNearEnd(json, position, isNonAscii: false, ref traits);
+
+    private static int FindStopByVectors(ReadOnlySpan<byte> json, int position, ref TextTraits traits)
     {
-        ulong high = 0;
+        ref byte first = ref MemoryMarshal.GetReference(json);
+        Vector128<byte> all = default;
+        do
+        {
+            Vector128<byte> bytes = Vector128.LoadUnsafe(ref first, (nuint)position);
+            uint stops = (Vector128.Equals(bytes, Vector128.Create((byte)'"')) | Vector128.Equals(bytes, Vector128.Create((byte)'\\')) |
+                Vector128.LessThan(bytes, Vector128.Create((byte)' '))).ExtractMostSignificantBits();
+            if (stops != 0)
+            {
+                int before = BitOperations.TrailingZeroCount(stops);
+                uint high = all.ExtractMostSignificantBits() | (bytes.ExtractMostSignificantBits() & ((1U << before) - 1));
+                return Finish(position + before, high != 0, ref traits);
+            }
+
+            all |= bytes;
+            position += Vector128<byte>.Count;
+        }
+        while (json.Length - position >= Vector128<byte>.Count);
+
+        return FindStopNearEnd(json, position, all.ExtractMostSignificantBits() != 0, ref traits);
+    }
+
+    // The same where fewer bytes are left than a vector has.
+    private static int FindStopNearEnd(ReadOnlySpan<byte> json, int position, bool isNonAscii, ref TextTraits traits)
+    {
+        ulong high = isNonAscii ? HighBits : 0;
         while (json.Length - position >= sizeof(ulong))
         {
             ulong bytes = BinaryPrimitives.ReadUInt64LittleEndian(json[position..]);
@@ -62,7 +94,7 @@ internal static class StringScanner
             {
                 int before = BitOperations.TrailingZeroCount(stops) & ~7;
                 high |= bytes & ((1UL << before) - 1);
-                return Finish(position + (before >> 3), high, ref traits);
+                return Finish(position + (before >> 3), (high & HighBits) != 0, ref traits);
             }
 
             high |= bytes;
@@ -71,12 +103,12 @@ internal static class StringScanner
 
         while (position < json.Length && json[position] is not ((byte)'"' or (byte)'\\' or < (byte)' '))
             high |= json[position++];
-        return Finish(position, high, ref traits);
+        return Finish(position, (high & HighBits) != 0, ref traits);
     }
 
-    private static int Finish(int position, ulong high, ref TextTraits traits)
+    private static int Finish(int position, bool isNonAscii, ref TextTraits traits)
     {
-        if ((high & HighBits) != 0)
+        if (isNonAscii)
             traits |= TextTraits.NonAscii;
         return position;
     }
