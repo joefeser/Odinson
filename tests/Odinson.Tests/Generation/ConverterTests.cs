@@ -34,6 +34,19 @@ public sealed class ConverterTests
         Assert.Equal(new Celsius(1), Weather.FromJson("""{"Yesterday":1}""")!.Yesterday);
     }
 
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData("1.5 ")]
+    [InlineData("1e2")]
+    [InlineData("-1E2")]
+    public void AConverterNeverSeesAPartOfANumber(string json)
+    {
+        byte[] utf8 = Encoding.UTF8.GetBytes(json);
+        Assert.ThrowsAny<JsonException>(() => new JsonReader(utf8).GetInt32());
+        Assert.ThrowsAny<JsonException>(() => new JsonReader(utf8).GetInt64());
+        Assert.ThrowsAny<JsonException>(() => new JsonReader(utf8).GetUInt64());
+    }
+
     [Fact]
     public void AConverterCanCallTypesWithConverters() =>
         Judge.Everything(new Store(new Crate(new ConvertedRecord(1, new Money(3, "C")), new ConvertedRecord(-1, new Money(4, "D"))), new Money(5, "E")));

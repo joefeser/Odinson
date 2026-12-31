@@ -42,6 +42,7 @@ public ref partial struct JsonReader
     public int GetInt32()
     {
         int value = (int)ReadSigned(int.MaxValue);
+        EndInteger();
         ThrowIfFailed();
         return value;
     }
@@ -50,6 +51,7 @@ public ref partial struct JsonReader
     public long GetInt64()
     {
         long value = ReadSigned(long.MaxValue);
+        EndInteger();
         ThrowIfFailed();
         return value;
     }
@@ -58,6 +60,7 @@ public ref partial struct JsonReader
     public ulong GetUInt64()
     {
         ulong value = ReadUnsigned(ulong.MaxValue);
+        EndInteger();
         ThrowIfFailed();
         return value;
     }
@@ -183,6 +186,14 @@ public ref partial struct JsonReader
             return;
         _detail = error;
         Fail(JsonError.ConverterFailed, call.Position);
+    }
+
+    // The methods for generated code leave a fraction or an exponent for the next call to stop at. A converter would see
+    // the digits before it as the value.
+    private void EndInteger()
+    {
+        if (_position < _json.Length && _json[_position] is (byte)'.' or (byte)'e' or (byte)'E')
+            Fail(JsonError.InvalidNumber);
     }
 
     private void StayInside()
