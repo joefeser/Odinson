@@ -135,7 +135,8 @@ public sealed partial class DocumentationTests
             Console.SetOut(console);
         }
 
-        return printed.ToString().TrimEnd('\n');
+        // System.Text.Json ends the lines of indented JSON as the system does.
+        return printed.ToString().ReplaceLineEndings("\n").TrimEnd('\n');
     }
 
     // The folder above the tests' output that has the pages. A build in CI leaves no real path in CallerFilePath.
