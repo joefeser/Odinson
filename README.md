@@ -5,8 +5,7 @@
 <p align="center">Put <code>[Json]</code> on a type. Get the parser you would have written by hand.</p>
 
 <p align="center">
-<a href="https://www.nuget.org/packages/Odinson"><img src="https://img.shields.io/nuget/vpre/Odinson" alt="NuGet"></a>
-<img src="https://img.shields.io/badge/status-preview-orange" alt="Status: preview">
+<a href="https://www.nuget.org/packages/Odinson"><img src="https://img.shields.io/nuget/v/Odinson" alt="NuGet"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
 </p>
 
@@ -25,7 +24,7 @@ await foreach (Order? each in Order.FromJsonArrayAsync(stream)) { }
 ```
 
 ```
-dotnet add package Odinson --prerelease
+dotnet add package Odinson
 ```
 
 No options object. No context class. No reflection. The compiler writes plain C#
@@ -34,8 +33,6 @@ for exactly the types you marked, and you can step into every line of it.
 **Documentation:** [How to do each thing](docs/usage.md) ·
 [API and compiler messages](docs/reference.md) ·
 [Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
-
-> **This is a preview.** What is on this page works. Names can still change.
 
 <p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 29 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.0 and 9.4 microseconds; writing the order 1.2 and 3.0 microseconds; reading a large object 59 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 901 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 387 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 

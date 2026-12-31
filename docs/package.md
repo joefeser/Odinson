@@ -24,8 +24,7 @@ string json = order!.ToJson();
 - Your own formats: a converter is two static methods, called directly.
 - Generated C# without reflection, for Native AOT, trimming and WebAssembly too.
 
-Input is treated as System.Text.Json treats it by default. This is a preview: names can
-still change. It needs .NET 10 or later.
+Input is treated as System.Text.Json treats it by default. It needs .NET 10 or later.
 
 [How to do each thing](https://github.com/zion-sati/Odinson/blob/main/docs/usage.md) ·
 [API and compiler messages](https://github.com/zion-sati/Odinson/blob/main/docs/reference.md) ·

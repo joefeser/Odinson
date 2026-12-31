@@ -6,7 +6,7 @@ stands below it.
 
 ```
 dotnet new console
-dotnet add package Odinson --prerelease
+dotnet add package Odinson
 ```
 
 Odinson needs .NET 10 or later, and C# 13 or later.

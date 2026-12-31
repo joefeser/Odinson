@@ -233,8 +233,7 @@ static methods, so a program without `decimal` has no decimal parser.
 
 ## Versions
 
-From 1.0.0 on, Odinson follows [semantic versioning](https://semver.org). Within a major
-version:
+Odinson follows [semantic versioning](https://semver.org). Within a major version:
 
 - A program or library that was built with an older version runs with a newer one, without
   building it again. That includes the generated code inside it, so the library's members
