@@ -1,10 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text.Json;
 
 namespace Odinson.Reading;
 
-// The one place that turns a reader's error into an exception.
+// The one place that turns a reader's error into an exception. The numbers are never negative, and without a sign they need no culture.
 internal static class JsonErrors
 {
     private const byte LineFeed = (byte)'\n';
@@ -23,7 +22,7 @@ internal static class JsonErrors
         ReadOnlySpan<byte> before = json[..position];
         string path = JsonPath.Find(before);
         if (origin.Index is { } index)
-            path = $"$[{index.ToString(CultureInfo.InvariantCulture)}]{path[1..]}";
+            path = string.Concat("$[", ((ulong)index).ToString(), "]", path[1..]);
         int lines = before.Count(LineFeed);
         throw Create(error, fault, path, origin.Line + lines, ColumnAfter(before) + (lines == 0 ? origin.Column : 0));
     }
@@ -31,7 +30,7 @@ internal static class JsonErrors
     private static int ColumnAfter(ReadOnlySpan<byte> before) => before.Length - before.LastIndexOf(LineFeed) - 1;
 
     private static JsonException Create(JsonError error, JsonFault? fault, string path, long line, long column) =>
-        new($"{Describe(error, fault)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column, fault?.Cause);
+        new(string.Concat([Describe(error, fault), " Path: ", path, " | LineNumber: ", ((ulong)line).ToString(), " | BytePositionInLine: ", ((ulong)column).ToString(), "."]), path, line, column, fault?.Cause);
 
     private static string Describe(JsonError error, JsonFault? fault) => error switch
     {

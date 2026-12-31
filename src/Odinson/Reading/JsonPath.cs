@@ -1,68 +1,82 @@
-using System.Globalization;
-using System.Text;
-
 namespace Odinson.Reading;
 
-// Names the value that stands at the end of a document's valid beginning, such as $.Lines[3].Price.
+// Names the value that stands at the end of a document's valid beginning, such as $.Lines[3].Price. Every program that reads
+// contains this, so it uses nothing that is large in a small one, such as StringBuilder or interpolated strings.
 internal static class JsonPath
 {
     private const int InObject = -1;
 
+    // What a level holds for a member: its name begins at FirstName - level.
+    private const int FirstName = -2;
+
     public static string Find(ReadOnlySpan<byte> before)
     {
-        // For each open object or array: where its text begins in path, and the element's index, or InObject.
-        var levels = new Stack<(int Start, int Index)>();
-        var path = new StringBuilder("$");
+        // For each open object or array: the element's index, InObject, or where the member's name begins.
+        var levels = new int[8];
+        int depth = 0;
         bool atName = false;
         for (int i = 0; i < before.Length; i++)
         {
             switch (before[i])
             {
                 case (byte)'"':
-                    int end = StringScanner.FindEnd(before, i + 1, out TextTraits traits, out JsonError error);
+                    int start = i + 1;
+                    i = StringScanner.FindEnd(before, start, out _, out JsonError error);
                     if (error != JsonError.None)
-                        return path.ToString();
+                        return Describe(before, levels.AsSpan(0, depth));
                     if (atName)
-                        AppendName(path, before[(i + 1)..end], traits);
+                        levels[depth - 1] = FirstName - start;
                     atName = false;
-                    i = end;
                     break;
-                case (byte)'{':
-                    levels.Push((path.Length, InObject));
-                    atName = true;
-                    break;
-                case (byte)'[':
-                    levels.Push((path.Length, 0));
-                    AppendIndex(path, 0);
+                case (byte)'{' or (byte)'[':
+                    if (depth == levels.Length)
+                        Array.Resize(ref levels, depth * 2);
+                    atName = before[i] == (byte)'{';
+                    levels[depth++] = atName ? InObject : 0;
                     break;
                 case (byte)',':
-                    (int start, int index) = levels.Pop();
-                    path.Length = start;
-                    atName = index == InObject;
-                    if (!atName)
-                        AppendIndex(path, ++index);
-                    levels.Push((start, index));
+                    ref int level = ref levels[depth - 1];
+                    atName = level < 0;
+                    level = atName ? InObject : level + 1;
                     break;
                 case (byte)'}' or (byte)']':
-                    path.Length = levels.Pop().Start;
+                    depth--;
                     break;
             }
         }
 
-        return path.ToString();
+        return Describe(before, levels.AsSpan(0, depth));
     }
 
-    private static void AppendIndex(StringBuilder path, int index) =>
-        path.Append('[').Append(index.ToString(CultureInfo.InvariantCulture)).Append(']');
-
-    private static void AppendName(StringBuilder path, ReadOnlySpan<byte> raw, TextTraits traits)
+    private static string Describe(ReadOnlySpan<byte> before, ReadOnlySpan<int> levels)
     {
+        var parts = new string[levels.Length + 1];
+        parts[0] = "$";
+        for (int i = 0; i < levels.Length; i++)
+        {
+            parts[i + 1] = levels[i] switch
+            {
+                InObject => "",
+                < InObject => DescribeName(before, FirstName - levels[i]),
+                _ => string.Concat("[", ((uint)levels[i]).ToString(), "]"),
+            };
+        }
+
+        return string.Concat(parts);
+    }
+
+    private static string DescribeName(ReadOnlySpan<byte> before, int start)
+    {
+        ReadOnlySpan<byte> raw = before[start..StringScanner.FindEnd(before, start, out TextTraits traits, out _)];
         // An invalid name is still worth showing as it stands.
         if (!TextDecoder.TryGetString(raw, traits, out string name))
-            name = Encoding.UTF8.GetString(raw);
-        if (name.AsSpan().IndexOfAny(" .'\"/[]()\t\n\r\f\b\\") < 0)
-            path.Append('.').Append(name);
-        else
-            path.Append("['").Append(name).Append("']");
+            name = TextDecoder.GetValidString(raw);
+        foreach (char character in name)
+        {
+            if (" .'\"/[]()\t\n\r\f\b\\".Contains(character))
+                return string.Concat("['", name, "']");
+        }
+
+        return string.Concat(".", name);
     }
 }

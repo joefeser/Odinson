@@ -283,14 +283,14 @@ public ref partial struct JsonReader
     {
         if (Failed)
             return;
-        var present = new List<string>();
+        string missing = "";
         foreach (string? name in names)
         {
             if (name is not null)
-                present.Add(name);
+                missing = string.Concat(missing, missing.Length == 0 ? "" : ", ", name);
         }
 
-        Fail(new JsonFault($"The object lacks required members: {string.Join(", ", present)}."), _position);
+        Fail(new JsonFault(string.Concat("The object lacks required members: ", missing, ".")), _position);
     }
 
     /// <summary>Stops at a member that its type does not know.</summary>
@@ -302,7 +302,7 @@ public ref partial struct JsonReader
     public void FailKind(scoped ReadOnlySpan<byte> kind)
     {
         Peek();
-        Fail(new JsonFault($"The object is of a type that is not in the list of derived types: {Encoding.UTF8.GetString(kind)}."), _position);
+        Fail(new JsonFault(string.Concat("The object is of a type that is not in the list of derived types: ", TextDecoder.GetValidString(kind), ".")), _position);
     }
 
     /// <summary>Stops at an object that doesn't say which type it is, unless it has another error.</summary>
