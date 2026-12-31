@@ -1,0 +1,159 @@
+# Odinson: design
+
+This page says what the first version does and why. The rule for everything not
+listed here: **Odinson does what System.Text.Json does with its default options.**
+
+## Parts and targets
+
+| Part | Target | Job |
+| --- | --- | --- |
+| `Odinson` | net8.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonValue`, streams |
+| Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type |
+
+`System.Text.Json` is part of every target. Odinson uses its attributes and its
+`JsonException`, so your `catch` blocks keep working, and nothing else. On net8.0
+the package depends on `System.IO.Pipelines`, which later targets contain.
+
+There is one form of generated code: plain C# that reads and writes your members in
+order, without tables, delegates or reflection. Every type inside a `[Json]` type is a
+built-in type, a collection of supported types, a `[Json]` type itself, or has a
+converter. Anything else is a compile error that names the member. The generator never
+skips a member it can't handle without telling you.
+
+## The attribute
+
+`System.Text.Json.Serialization` has a public class `JsonAttribute` too. So that
+`[Json]` means Odinson in a file that imports both, the package adds one global alias:
+`global using JsonAttribute = Odinson.JsonAttribute;`. It doesn't need
+`ImplicitUsings`. One case remains: when both `using` lines stand *inside* a
+namespace, C# looks at them before the alias and reports `CS0104`. Move them above the
+namespace, or write `[Odinson.Json]`.
+
+## API
+
+Generated on `Order`:
+
+| Read | |
+| --- | --- |
+| `Order FromJson(ReadOnlySpan<byte>)` | UTF-8. A `byte[]` and `"..."u8` convert to it |
+| `Order FromJson(in ReadOnlySequence<byte>)` | One segment is read in place, several are first copied to a pooled buffer |
+| `Order FromJson(string)` | Converted to UTF-8 in a pooled buffer |
+| `Order FromJson(Stream)` | Synchronous reads |
+| `ValueTask<Order> FromJsonAsync(Stream, CancellationToken)` | |
+| `ValueTask<Order> FromJsonAsync(PipeReader, CancellationToken)` | |
+| `IAsyncEnumerable<Order> FromJsonArrayAsync(Stream, CancellationToken)` | One element at a time |
+
+| Write | |
+| --- | --- |
+| `void WriteJson(IBufferWriter<byte>)` | |
+| `void WriteJson(Stream)` | Synchronous writes |
+| `bool TryWriteJson(Span<byte>, out int bytesWritten)` | Your buffer: allocates nothing, never writes past the end, `false` means too small |
+| `ValueTask WriteJsonAsync(Stream, CancellationToken)` | |
+| `ValueTask WriteJsonAsync(PipeWriter, CancellationToken)` | |
+| `string ToJson()`, `byte[] ToJsonUtf8Bytes()` | |
+
+There is no `ReadOnlyMemory<byte>` overload: with it, `FromJson(byte[])` is ambiguous
+before C# 14. Pass `memory.Span`.
+
+Two more methods are what generated code and converters call for a nested value:
+`static Order ReadJson(ref JsonReader)` and `void WriteJson(ref JsonWriter)`. Every
+method in the tables is one line that ends in them. A trimmed program contains only
+the ones it calls.
+
+## Reading: what happens when
+
+"Same" means the same as System.Text.Json's defaults.
+
+| Input | Result | |
+| --- | --- | --- |
+| Member twice | The last one wins, also in dictionaries | Same |
+| Member missing | The property keeps its value; a constructor parameter gets its default | Same |
+| `required` or `[JsonRequired]` member missing | Error that names the members | Same |
+| Unknown member | Skipped | Same |
+| Names | Compared exactly, upper and lower case differ | Same |
+| `null` for a value type | Error | Same |
+| `null` for a reference type | `null`, also where the annotation says non-nullable | Same |
+| `null` as the whole document | **Error.** `FromJson` never returns null | Different |
+| Integer out of range, `1.0` or `1e2` for an integer | Error | Same |
+| `1e999` for a `double` | Infinity | Same |
+| Number in a string | Error, unless `[JsonNumberHandling]` allows it | Same |
+| Enum | Number, or name with `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` | Same |
+| Deeper than 64 levels, in skipped values too | Error | Same |
+| Data after the value, comments, trailing commas | Error | Same |
+| Byte order mark | Error in a span, skipped in a stream | Same |
+| Escapes in names and strings | Decoded; a lone surrogate is an error | Same |
+| Invalid UTF-8 | Error in a string that is read; accepted where it is skipped | Same |
+| List without a setter | Not filled, and the generator says so when you build | Same, but not silent |
+
+**Why `null` as the whole document is an error:** `Order.FromJson(bytes)` can then
+return `Order` and not `Order?`, and nobody writes a check for a case they never
+expect. A nested `null` is unchanged.
+
+`required`, `init` and constructor parameters are set through one `new` expression
+after the object was read. The constructor is chosen as System.Text.Json chooses it.
+
+## Writing
+
+The output is byte for byte what System.Text.Json writes by default: declared members
+first and then those of the base class, enums as numbers, and everything outside ASCII
+plus `<`, `>`, `&`, `'`, `+` and `` ` `` escaped. NaN and infinity are errors, and so
+is a depth over 64, which is also how a cycle ends. After an error, an
+`IBufferWriter<byte>` or a stream may already hold a part of the document.
+
+## Attributes
+
+First version: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclude`,
+`JsonRequired`, `JsonConstructor`, `JsonPropertyOrder`, `JsonNumberHandling`,
+`JsonUnmappedMemberHandling`, `JsonExtensionData` with `JsonValue`,
+`JsonStringEnumMemberName`, and `JsonConverter` for a static converter or
+`JsonStringEnumConverter`. Next: `JsonPolymorphic` and `JsonDerivedType`. Any other
+System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
+
+## Errors
+
+The reader and writer work on spans, allocate nothing and never throw. The first
+error is kept as a state with its position, every later call returns at once, and the
+entry method throws one `JsonException`. It carries line, position and path. The path
+is found by scanning the document again up to the error, so reading pays nothing for
+it.
+
+A converter must not see made-up values after an error. The methods it calls, such as
+`reader.GetDecimal()`, therefore throw at once.
+
+## Async
+
+Only waiting for bytes is asynchronous. Parsing is not, so each type has **one**
+generated reader.
+
+- **One value:** `FromJsonAsync` fills a pooled buffer to the end and parses once. The
+  whole document is in memory, where System.Text.Json reads it in pieces. For one huge
+  object, System.Text.Json needs less memory.
+- **Many values:** `FromJsonArrayAsync` holds one element at a time. A small scanner
+  looks only for the element's end. It remembers where it stopped, so each byte is
+  scanned once however small the pieces are. Then the element is parsed once. Trying
+  to parse a cut-off element again and again would be quadratic for small pieces and
+  would run your constructors more than once.
+- **Writing** goes synchronously into a buffer, which is flushed at the end, or
+  between elements.
+- A read or write that completes at once doesn't allocate. Pooled buffers are returned
+  on every way out, cancellation included. Nothing blocks on a task.
+
+The few asynchronous methods live in the library, not in generated code. A net11.0
+target can compile them with runtime async; it is added if measurements show a gain.
+The same goes for a second, resumable reader for huge objects: only with a measured
+need, and with its cost in code for each type next to it.
+
+## Size
+
+A feature that a type doesn't ask for adds no code. The library's parts are separate
+static methods, so a program without `decimal` has no decimal parser. The tests build
+trimmed programs and check their size.
+
+## Open questions
+
+1. **Arrays without async, and writing arrays.** Proposed: `Order[] FromJsonArray(...)`
+   and `WriteJsonArrayAsync(Stream, IAsyncEnumerable<Order>, ...)`, both static.
+2. **Newline-delimited JSON.** Proposed: `FromJsonLinesAsync` and
+   `WriteJsonLinesAsync`, so the format is in the name and never guessed.
+3. **camelCase.** Many web APIs use it. Proposed: `[Json(Naming =
+   JsonKnownNamingPolicy.CamelCase)]`, applied when you build and free at run time.
