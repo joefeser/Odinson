@@ -17,6 +17,9 @@ public partial record Order(int Id, string Customer, decimal Total);
 
 var order = Order.FromJson(utf8Bytes);
 order.WriteJson(buffer);
+
+order = await Order.FromJsonAsync(stream, cancellationToken);
+await order.WriteJsonAsync(stream, cancellationToken);
 ```
 
 No options object. No context class. No reflection. The compiler writes plain C#
@@ -82,7 +85,10 @@ public static class MoneyConverter
 public partial record Invoice([property: JsonConverter(typeof(MoneyConverter))] Money Total);
 ```
 
-**Polymorphism.** List the types once. The type's name may stand anywhere in the
+**Streams of any length.** `Order.FromJsonArrayAsync(stream)` hands you a large array one
+element at a time. `FromJsonLinesAsync` does the same for newline-delimited JSON.
+
+**Polymorphism, after the first preview.** List the types once. The type's name may stand anywhere in the
 object, not only first.
 
 ```csharp
@@ -109,10 +115,13 @@ program.
 | JSON is on your hot path | You need its options, or converters written for it |
 | You ship Native AOT, WebAssembly, or care about startup and size | It is already fast enough for you |
 
+It needs .NET 10 or later. [The design](docs/design.md) says what happens for every kind
+of input: Odinson follows the defaults of System.Text.Json.
+
 ## Roadmap
 
 1. **First preview:** objects, collections, dictionaries, enums, `JsonValue`,
-   converters, and the benchmarks.
+   converters, streams, and the benchmarks.
 2. **Next:** polymorphism.
 
 Missing something you can't live without?

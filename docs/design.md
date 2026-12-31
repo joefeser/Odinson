@@ -7,12 +7,12 @@ listed here: **Odinson does what System.Text.Json does with its default options.
 
 | Part | Target | Job |
 | --- | --- | --- |
-| `Odinson` | net8.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonValue`, streams |
+| `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonValue`, streams |
 | Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type |
 
 `System.Text.Json` is part of every target. Odinson uses its attributes and its
-`JsonException`, so your `catch` blocks keep working, and nothing else. On net8.0
-the package depends on `System.IO.Pipelines`, which later targets contain.
+`JsonException`, so your `catch` blocks keep working, and nothing else. The package has
+no dependencies.
 
 There is one form of generated code: plain C# that reads and writes your members in
 order, without tables, delegates or reflection. Every type inside a `[Json]` type is a
@@ -35,13 +35,16 @@ Generated on `Order`:
 
 | Read | |
 | --- | --- |
-| `Order FromJson(ReadOnlySpan<byte>)` | UTF-8. A `byte[]` and `"..."u8` convert to it |
-| `Order FromJson(in ReadOnlySequence<byte>)` | One segment is read in place, several are first copied to a pooled buffer |
-| `Order FromJson(string)` | Converted to UTF-8 in a pooled buffer |
-| `Order FromJson(Stream)` | Synchronous reads |
-| `ValueTask<Order> FromJsonAsync(Stream, CancellationToken)` | |
-| `ValueTask<Order> FromJsonAsync(PipeReader, CancellationToken)` | |
-| `IAsyncEnumerable<Order> FromJsonArrayAsync(Stream, CancellationToken)` | One element at a time |
+| `Order? FromJson(ReadOnlySpan<byte>)` | UTF-8. Also takes a `byte[]` and `"..."u8` |
+| `Order? FromJson(ReadOnlyMemory<byte>)` | The same |
+| `Order? FromJson(in ReadOnlySequence<byte>)` | One segment is read in place, several are first copied to a pooled buffer |
+| `Order? FromJson(string)` | Converted to UTF-8 in a pooled buffer |
+| `Order? FromJson(Stream)` | Synchronous reads |
+| `ValueTask<Order?> FromJsonAsync(Stream, CancellationToken)` | |
+| `ValueTask<Order?> FromJsonAsync(PipeReader, CancellationToken)` | |
+| `Order?[]? FromJsonArray(ReadOnlySpan<byte>)` | A whole array |
+| `IAsyncEnumerable<Order?> FromJsonArrayAsync(Stream, CancellationToken)` | An array, one element at a time |
+| `IAsyncEnumerable<Order?> FromJsonLinesAsync(Stream, CancellationToken)` | Newline-delimited JSON, one value at a time |
 
 | Write | |
 | --- | --- |
@@ -51,9 +54,14 @@ Generated on `Order`:
 | `ValueTask WriteJsonAsync(Stream, CancellationToken)` | |
 | `ValueTask WriteJsonAsync(PipeWriter, CancellationToken)` | |
 | `string ToJson()`, `byte[] ToJsonUtf8Bytes()` | |
+| `static ValueTask WriteJsonArrayAsync(Stream, IAsyncEnumerable<Order?>, CancellationToken)` | Flushed between elements |
+| `static ValueTask WriteJsonLinesAsync(Stream, IAsyncEnumerable<Order?>, CancellationToken)` | The same |
 
-There is no `ReadOnlyMemory<byte>` overload: with it, `FromJson(byte[])` is ambiguous
-before C# 14. Pass `memory.Span`.
+For a class, `FromJson` returns `Order?`: the document `null` is null, as in
+System.Text.Json. For a struct it returns `Order`, and `null` is an error.
+
+The span overload has priority, so that an array fits only one of the overloads. That
+needs C# 13 in your project; .NET 10 projects have C# 14.
 
 Two more methods are what generated code and converters call for a nested value:
 `static Order ReadJson(ref JsonReader)` and `void WriteJson(ref JsonWriter)`. Every
@@ -73,7 +81,7 @@ the ones it calls.
 | Names | Compared exactly, upper and lower case differ | Same |
 | `null` for a value type | Error | Same |
 | `null` for a reference type | `null`, also where the annotation says non-nullable | Same |
-| `null` as the whole document | **Error.** `FromJson` never returns null | Different |
+| `null` as the whole document | `null` for a class, an error for a struct | Same |
 | Integer out of range, `1.0` or `1e2` for an integer | Error | Same |
 | `1e999` for a `double` | Infinity | Same |
 | Number in a string | Error, unless `[JsonNumberHandling]` allows it | Same |
@@ -84,10 +92,6 @@ the ones it calls.
 | Escapes in names and strings | Decoded; a lone surrogate is an error | Same |
 | Invalid UTF-8 | Error in a string that is read; accepted where it is skipped | Same |
 | List without a setter | Not filled, and the generator says so when you build | Same, but not silent |
-
-**Why `null` as the whole document is an error:** `Order.FromJson(bytes)` can then
-return `Order` and not `Order?`, and nobody writes a check for a case they never
-expect. A nested `null` is unchanged.
 
 `required`, `init` and constructor parameters are set through one `new` expression
 after the object was read. The constructor is chosen as System.Text.Json chooses it.
@@ -108,6 +112,10 @@ First version: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclud
 `JsonStringEnumMemberName`, and `JsonConverter` for a static converter or
 `JsonStringEnumConverter`. Next: `JsonPolymorphic` and `JsonDerivedType`. Any other
 System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
+
+Naming is a setting of the type:
+`[Json(Naming = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,
+so it costs nothing at run time.
 
 ## Errors
 
@@ -148,12 +156,3 @@ need, and with its cost in code for each type next to it.
 A feature that a type doesn't ask for adds no code. The library's parts are separate
 static methods, so a program without `decimal` has no decimal parser. The tests build
 trimmed programs and check their size.
-
-## Open questions
-
-1. **Arrays without async, and writing arrays.** Proposed: `Order[] FromJsonArray(...)`
-   and `WriteJsonArrayAsync(Stream, IAsyncEnumerable<Order>, ...)`, both static.
-2. **Newline-delimited JSON.** Proposed: `FromJsonLinesAsync` and
-   `WriteJsonLinesAsync`, so the format is in the name and never guessed.
-3. **camelCase.** Many web APIs use it. Proposed: `[Json(Naming =
-   JsonKnownNamingPolicy.CamelCase)]`, applied when you build and free at run time.

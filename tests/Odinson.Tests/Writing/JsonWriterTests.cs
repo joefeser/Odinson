@@ -1,0 +1,166 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+
+namespace Odinson.Tests.Writing;
+
+public class JsonWriterTests
+{
+    private delegate void Write(ref JsonWriter writer);
+
+    [Fact]
+    public void EveryCharacterIsWrittenAsTheReferenceWritesIt()
+    {
+        for (int character = 0; character <= char.MaxValue; character++)
+            AssertText($"a{(char)character}b");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("plain")]
+    [InlineData("\ud83d\ude00")]
+    [InlineData("\ud83d\ud83d\ude00\ude00")]
+    [InlineData("x\ud83d")]
+    [InlineData("\ude00\ud83d")]
+    [InlineData("\"\\/\b\f\n\r\t\0")]
+    public void ATextIsWrittenAsTheReferenceWritesIt(string text)
+    {
+        AssertText(text);
+        AssertText(new string('a', 250) + text + new string('é', 300) + text + new string('b', 1000));
+    }
+
+    [Fact]
+    public void ANumberIsWrittenAsTheReferenceWritesIt()
+    {
+        foreach (long value in (long[])[0, -1, 9, 10, 12345, int.MinValue, long.MinValue, long.MaxValue])
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+        foreach (ulong value in (ulong[])[0, 7, uint.MaxValue, ulong.MaxValue])
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+        foreach (decimal value in (decimal[])[0, 1.50m, -0.0m, 0.00m, 79228162514264337593543950335m, -0.0000000000000000000000000001m])
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+
+        var random = new Random(1);
+        double[] doubles = [0, -0.0, 1, 0.1, 1e21, 1e-7, 1e15, 1e16, double.MaxValue, double.Epsilon, double.MinValue, 123456789.125];
+        foreach (double value in doubles.Concat(Enumerable.Range(0, 5000).Select(_ => BitConverter.Int64BitsToDouble(random.NextInt64()))).Where(double.IsFinite))
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+        foreach (float value in doubles.Select(static value => (float)value).Concat(Enumerable.Range(0, 5000).Select(_ => BitConverter.Int32BitsToSingle(random.Next()))).Where(float.IsFinite))
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+    }
+
+    [Fact]
+    public void CommasStandBetweenValues() =>
+        AssertWritten("""{"a":1,"b":[true,null,"x",{},[],{"c":false},-2],"d":{},"e":1.5}"""u8, static (ref JsonWriter writer) =>
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("a");
+            writer.WriteNumber(1);
+            writer.WritePropertyName("b");
+            writer.WriteStartArray();
+            writer.WriteBoolean(true);
+            writer.WriteNull();
+            writer.WriteString("x");
+            writer.WriteStartObject();
+            writer.WriteEndObject();
+            writer.WriteStartArray();
+            writer.WriteEndArray();
+            writer.WriteStartObject();
+            writer.WritePropertyName("c");
+            writer.WriteBoolean(false);
+            writer.WriteEndObject();
+            writer.WriteNumber(-2);
+            writer.WriteEndArray();
+            writer.WritePropertyName("d");
+            writer.WriteStartObject();
+            writer.WriteEndObject();
+            writer.WritePropertyName("e");
+            writer.WriteNumber(1.5m);
+            writer.WriteEndObject();
+        });
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(65)]
+    public void NestingIsLimited(int depth)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new JsonWriter(output);
+        for (int i = 0; i < depth; i++)
+            writer.WriteStartArray();
+        for (int i = 0; i < depth; i++)
+            writer.WriteEndArray();
+
+        Assert.Equal(depth > 64 ? typeof(JsonException) : null, EndError(ref writer)?.GetType());
+        Assert.Equal(depth > 64 ? 0 : 2 * depth, output.WrittenCount);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ANumberThatJsonLacksIsAnError(double value)
+    {
+        var writer = new JsonWriter(new ArrayBufferWriter<byte>());
+        writer.WriteNumber(value);
+        Assert.IsType<ArgumentException>(EndError(ref writer));
+
+        writer = new JsonWriter(new ArrayBufferWriter<byte>());
+        writer.WriteNumber((float)value);
+        Assert.IsType<ArgumentException>(EndError(ref writer));
+
+        // It is not that the buffer is too small.
+        writer = new JsonWriter(new byte[100]);
+        writer.WriteNumber(value);
+        Exception? error = null;
+        try
+        {
+            writer.TryEnd(out _);
+        }
+        catch (ArgumentException caught)
+        {
+            error = caught;
+        }
+
+        Assert.NotNull(error);
+    }
+
+    private static void AssertText(string text) =>
+        AssertWritten(JsonSerializer.SerializeToUtf8Bytes(text), (ref JsonWriter writer) => writer.WriteString(text));
+
+    // Through an output, and into buffers that are too small, just large enough, and larger.
+    private static void AssertWritten(ReadOnlySpan<byte> expected, Write write)
+    {
+        var output = new ExactOutput();
+        var writer = new JsonWriter(output);
+        write(ref writer);
+        writer.End();
+        Assert.Equal(Encoding.UTF8.GetString(expected), Encoding.UTF8.GetString(output.Written));
+
+        byte[] buffer = new byte[expected.Length + 40];
+        int smallest = expected.Length > 80 ? expected.Length - 3 : 0;
+        for (int size = smallest; size <= buffer.Length; size++)
+        {
+            Array.Fill(buffer, (byte)'#');
+            writer = new JsonWriter(buffer.AsSpan(0, size));
+            write(ref writer);
+            bool fits = writer.TryEnd(out int written);
+
+            Assert.True(fits == size >= expected.Length, $"{Encoding.UTF8.GetString(expected)} in {size}");
+            Assert.False(buffer.AsSpan(size).ContainsAnyExcept((byte)'#'));
+            if (fits)
+                Assert.True(expected.SequenceEqual(buffer.AsSpan(0, written)));
+        }
+    }
+
+    private static Exception? EndError(ref JsonWriter writer)
+    {
+        try
+        {
+            writer.End();
+            return null;
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
+    }
+}

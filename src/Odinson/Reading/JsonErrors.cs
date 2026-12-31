@@ -1,0 +1,34 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+
+namespace Odinson.Reading;
+
+// The one place that turns a reader's error into an exception.
+internal static class JsonErrors
+{
+    private const byte LineFeed = (byte)'\n';
+
+    [DoesNotReturn]
+    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position)
+    {
+        ReadOnlySpan<byte> before = json[..position];
+        string path = JsonPath.Find(before);
+        long line = before.Count(LineFeed);
+        long column = position - before.LastIndexOf(LineFeed) - 1;
+        throw new JsonException($"{Describe(error)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
+    }
+
+    private static string Describe(JsonError error) => error switch
+    {
+        JsonError.UnexpectedEnd => "The JSON ends too early.",
+        JsonError.UnexpectedByte => "The JSON has something else here than the type expects.",
+        JsonError.DataAfterValue => "There is more data after the JSON value.",
+        JsonError.TooDeep => "The JSON is nested more than 64 levels deep.",
+        JsonError.ControlCharacterInString => "A string contains a control character that is not escaped.",
+        JsonError.InvalidEscape => "A string contains an invalid escape.",
+        JsonError.InvalidText => "A string contains invalid UTF-8 or half of a surrogate pair.",
+        JsonError.InvalidNumber => "This is not a number of the expected kind.",
+        JsonError.NumberOutOfRange => "The number does not fit the type.",
+        _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
+    };
+}
