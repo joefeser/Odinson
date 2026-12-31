@@ -67,6 +67,8 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         }
         else
         {
+            if (members.Length > 0)
+                EmitFirst(members[0]);
             code.Line("global::System.ReadOnlySpan<byte> name = reader.ReadName();");
             if (members.Length > 0)
                 EmitSwitch(members);
@@ -83,6 +85,12 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Line(type.RejectsUnknownMembers ? "reader.FailUnknown();"
             : type.ExtraMembers is not null ? $"{ExtraMembers}.Read(ref reader, name, ref extra);"
             : "reader.Skip();");
+        if (members.Length > 0)
+        {
+            code.Line("continue;");
+            EmitMembers(members);
+        }
+
         code.Close();
         code.Line();
     }
@@ -95,7 +103,11 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             code.Line($"case {sameLength.Key}:");
             code.Indent();
             foreach (MemberModel member in sameLength)
-                EmitMember(member);
+            {
+                code.Line($"if (global::System.MemoryExtensions.SequenceEqual(name, {Literals.Utf8(member.JsonName)}))");
+                code.Line($"    goto {_variables.Label(member)};");
+            }
+
             code.Line("break;");
             code.Unindent();
         }
@@ -103,9 +115,33 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Close();
     }
 
+    // Most documents have the members in the type's order and no spaces. So the first name is compared as it stands, and each
+    // member's code goes on into the next one's if its name follows. For everything else the loop finds the member by its name.
+    private void EmitFirst(MemberModel member)
+    {
+        code.Line($"if (reader.TryReadName({Literals.Utf8(Literals.Quote(member.JsonName))}))");
+        code.Line($"    goto {_variables.Label(member)};");
+        code.Line();
+    }
+
+    private void EmitMembers(MemberModel[] members)
+    {
+        for (int index = 0; index < members.Length; index++)
+        {
+            code.Line();
+            code.Line($"{_variables.Label(members[index])}:");
+            EmitMember(members[index]);
+            if (index + 1 < members.Length)
+            {
+                code.Line($"if (!reader.TryReadName({Literals.Utf8($",{Literals.Quote(members[index + 1].JsonName)}")}))");
+                code.Line("    continue;");
+            }
+        }
+    }
+
     private void EmitMember(MemberModel member)
     {
-        code.Open($"if (global::System.MemoryExtensions.SequenceEqual(name, {Literals.Utf8(member.JsonName)}))");
+        code.Open("");
         string value = values.Read(member.Value);
         if (!_isMadeFirst)
         {
@@ -126,9 +162,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
 
         if (NeedsFlag(member))
             code.Line($"{_variables.Flag(member)} = true;");
-        code.Line("continue;");
         code.Close();
-        code.Line();
     }
 
     private void EmitUnread(string name)

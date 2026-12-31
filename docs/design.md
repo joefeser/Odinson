@@ -15,10 +15,12 @@ This page says what Odinson does and why. The rule for everything not listed her
 no dependencies.
 
 There is one form of generated code: plain C# that reads and writes your members in
-order, without tables, delegates or reflection. Every type inside a `[Json]` type is a
-built-in type, a collection of supported types, a `[Json]` type itself, or has a
-converter. Anything else is a compile error that names the member. The generator never
-skips a member it can't handle without telling you.
+order, without tables, delegates or reflection. Reading is fastest where a document has
+the members in that order and no spaces, as one that Odinson or System.Text.Json wrote
+does: the next name is then compared as it stands. Any other order works too. Every type
+inside a `[Json]` type is a built-in type, a collection of supported types, a `[Json]`
+type itself, or has a converter. Anything else is a compile error that names the member.
+The generator never skips a member it can't handle without telling you.
 
 ## The attribute
 

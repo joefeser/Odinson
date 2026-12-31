@@ -25,5 +25,7 @@ internal sealed class MemberVariables
 
     public string Value(MemberModel member) => $"value{_names[member]}";
 
+    public string Label(MemberModel member) => $"Read{_names[member]}";
+
     public string Flag(MemberModel member) => $"has{_names[member]}";
 }

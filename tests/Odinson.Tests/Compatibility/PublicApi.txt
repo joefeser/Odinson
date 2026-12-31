@@ -118,6 +118,7 @@ ref struct Odinson.JsonReader
   hidden Boolean StartObject()
   hidden readonly Void ThrowIfFailed()
   Boolean TryGetNull()
+  hidden Boolean TryReadName(ReadOnlySpan<Byte> name)
   hidden Boolean TryReadNull()
 readonly struct Odinson.JsonValue : IEquatable<JsonValue>, IJson<JsonValue>
   Boolean Equals(JsonValue other)

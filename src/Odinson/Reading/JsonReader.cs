@@ -56,6 +56,16 @@ public ref partial struct JsonReader
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool NextMember() => Next((byte)'}');
 
+    /// <summary>Reads exactly these bytes: a name in quotes with its colon, and the comma before it if there is one. Otherwise reads nothing.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool TryReadName(ReadOnlySpan<byte> name)
+    {
+        if (!_json[_position..].StartsWith(name))
+            return false;
+        _position += name.Length;
+        return true;
+    }
+
     /// <summary>Reads the start of an array. False if it has no elements.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool StartArray() => Open((byte)'[', (byte)']');
