@@ -40,6 +40,33 @@ public sealed class AsyncReadTests
         }
     }
 
+    // A length is only a hint. The documents are smaller and larger than each kind of buffer.
+    [Theory]
+    [InlineData(10)]
+    [InlineData(5_000)]
+    [InlineData(1_500_000)]
+    public async Task TheLengthThatAStreamAnnouncesMayBeWrong(int length)
+    {
+        var row = new Row(1, new string('x', length));
+        byte[] bytes = [1, 2, 3, .. row.ToJsonUtf8Bytes()];
+        foreach (long? announced in (long?[])[bytes.Length, 0, 3, bytes.Length / 2, bytes.Length - 1, bytes.Length + 1, 2 * bytes.Length, -5, long.MinValue, null])
+        {
+            Assert.Equal(row, Row.FromJson(new AnnouncingStream(bytes, announced) { Position = 3 }));
+            Assert.Equal(row, await Row.FromJsonAsync(new AnnouncingStream(bytes, announced) { Position = 3 }));
+        }
+    }
+
+    [Fact]
+    public void ABufferHasTheSizeOfALargeDocument()
+    {
+        byte[] bytes = new Row(1, new string('x', 3_000_000)).ToJsonUtf8Bytes();
+        var stream = new AnnouncingStream(bytes, bytes.Length);
+        Assert.NotNull(Row.FromJson(stream));
+
+        // All that is left after the first 4 KB, and room to find the end.
+        Assert.Equal(bytes.Length - 4096 + 1, stream.LargestRequest);
+    }
+
     [Fact]
     public async Task AStructIsNotNull()
     {
