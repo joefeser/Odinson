@@ -12,7 +12,8 @@ export PERF_COMMANDS="$work/commands" PERF_ANSWERS="$work/answers"
 mkfifo "$PERF_COMMANDS" "$PERF_ANSWERS"
 
 for operation in ReadEvent:1000000 WriteEvent:1000000 ReadOrder:20000 WriteOrder:20000 \
-    ReadAccount:1000 ReadAccountInOtherOrder:1000 WriteAccount:1000 ReadCatalog:20 WriteCatalog:20; do
+    ReadAccount:1000 ReadAccountInOtherOrder:1000 WriteAccount:1000 ReadDiscussion:2000 WriteDiscussion:2000 \
+    ReadChain:10000 WriteChain:10000 ReadTree:100 WriteTree:100 ReadCatalog:20 WriteCatalog:20; do
   for library in SystemTextJson Odinson; do
     name="${operation%%:*}$library" times="${operation##*:}"
     printed=$(perf stat -x, -e "${EVENT:-instructions:u}" -D -1 --control "fifo:$PERF_COMMANDS,$PERF_ANSWERS" \

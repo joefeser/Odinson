@@ -16,6 +16,9 @@ internal static class Check
         Print("Order", Documents.Order, DocumentContext.Default.Order, static value => value.ToJsonUtf8Bytes(), static json => Order.FromJson(json)!);
         Print("Catalog", Documents.Catalog, DocumentContext.Default.Catalog, static value => value.ToJsonUtf8Bytes(), static json => Catalog.FromJson(json)!);
         Print("Account", Documents.Account, AccountContext.Default.Account, static value => value.ToJsonUtf8Bytes(), static json => Account.FromJson(json)!);
+        Print("Discussion", Documents.Discussion, DiscussionContext.Default.Comment, static value => value.ToJsonUtf8Bytes(), static json => Comment.FromJson(json)!);
+        Print("Chain", Documents.Chain, FolderContext.Default.Folder, static value => value.ToJsonUtf8Bytes(), static json => Folder.FromJson(json)!);
+        Print("Tree", Documents.Tree, FolderContext.Default.Folder, static value => value.ToJsonUtf8Bytes(), static json => Folder.FromJson(json)!);
         return 0;
     }
 

@@ -66,4 +66,40 @@ public class JsonBenchmarks
 
     [Benchmark, BenchmarkCategory("Write account")]
     public int WriteAccountOdinson() => _operations.WriteAccountOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Read discussion")]
+    public Comment? ReadDiscussionSystemTextJson() => _operations.ReadDiscussionSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Read discussion")]
+    public Comment? ReadDiscussionOdinson() => _operations.ReadDiscussionOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Write discussion")]
+    public int WriteDiscussionSystemTextJson() => _operations.WriteDiscussionSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Write discussion")]
+    public int WriteDiscussionOdinson() => _operations.WriteDiscussionOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Read chain")]
+    public Folder? ReadChainSystemTextJson() => _operations.ReadChainSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Read chain")]
+    public Folder? ReadChainOdinson() => _operations.ReadChainOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Write chain")]
+    public int WriteChainSystemTextJson() => _operations.WriteChainSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Write chain")]
+    public int WriteChainOdinson() => _operations.WriteChainOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Read tree")]
+    public Folder? ReadTreeSystemTextJson() => _operations.ReadTreeSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Read tree")]
+    public Folder? ReadTreeOdinson() => _operations.ReadTreeOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Write tree")]
+    public int WriteTreeSystemTextJson() => _operations.WriteTreeSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Write tree")]
+    public int WriteTreeOdinson() => _operations.WriteTreeOdinson();
 }
