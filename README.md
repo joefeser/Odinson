@@ -123,7 +123,8 @@ time to shape it.
 
 Java has Jackson. Google has Gson. .NET gets the one with the lightning.
 
-And the doom? It is in the prophecy. We are bringing benchmarks anyway.
+And the doom? We expect the Odinson to beat it in the sequel. No spoilers, only
+benchmarks.
 
 ## License
 
