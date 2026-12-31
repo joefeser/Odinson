@@ -12,7 +12,7 @@ type that asks for one of them.
 | Part | Target | Job |
 | --- | --- | --- |
 | `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonValue`, streams |
-| Generator, in the same package | netstandard2.1 | Writes one reader and one writer for each `[Json]` type |
+| Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type |
 
 `System.Text.Json` is part of every target. Odinson uses its attributes and its
 `JsonException`, so your `catch` blocks keep working, and nothing else. The package has
