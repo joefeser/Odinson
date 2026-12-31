@@ -68,6 +68,13 @@ public class JsonWriterTests
             AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
 
         var random = new Random(1);
+        for (int i = 0; i < 20_000; i++)
+        {
+            int bits = random.Next(1, 40);
+            var value = new decimal((int)random.NextInt64(1L << Math.Min(bits, 32)), bits > 32 ? random.Next(3) : 0, bits == 39 ? 1 : 0, random.Next(2) == 0, (byte)random.Next(29));
+            AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+        }
+
         double[] doubles = [0, -0.0, 1, 0.1, 1e21, 1e-7, 1e15, 1e16, double.MaxValue, double.Epsilon, double.MinValue, 123456789.125];
         foreach (double value in doubles.Concat(Enumerable.Range(0, 5000).Select(_ => BitConverter.Int64BitsToDouble(random.NextInt64()))).Where(double.IsFinite))
             AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));

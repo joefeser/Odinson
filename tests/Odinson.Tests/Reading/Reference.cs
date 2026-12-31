@@ -17,6 +17,15 @@ internal static class Reference
             Assert.True(EqualityComparer<T>.Default.Equals(expected, value) && $"{expected}" == $"{value}", $"{shown}: {value} but expected {expected}");
     }
 
+    // To the bit: a sign of zero and zeros at the end count too.
+    public static void AssertSameDecimal(ReadOnlySpan<byte> json)
+    {
+        AssertSame(json, static (ref JsonReader reader) => reader.ReadDecimal());
+        (decimal value, JsonException? error) = Run(json, static (ref JsonReader reader) => reader.ReadDecimal());
+        if (error is null)
+            Assert.Equal(decimal.GetBits(JsonSerializer.Deserialize<decimal>(json)), decimal.GetBits(value));
+    }
+
     public static (T? Value, JsonException? Error) Run<T>(ReadOnlySpan<byte> json, Read<T> read)
     {
         try

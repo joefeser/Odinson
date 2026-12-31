@@ -277,6 +277,13 @@ public ref struct JsonWriter
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutDecimal(decimal value)
     {
+        Span<byte> text = stackalloc byte[ShortDecimalFormatter.MaxLength];
+        if (ShortDecimalFormatter.TryFormat(value, text, out int start))
+        {
+            PutRaw(text[start..]);
+            return;
+        }
+
         int length;
         while (!Utf8Formatter.TryFormat(value, _buffer[_position..], out length))
         {

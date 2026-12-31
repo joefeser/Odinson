@@ -163,6 +163,8 @@ public ref struct JsonReader
     public double ReadDouble()
     {
         ReadOnlySpan<byte> number = ReadNumber(out int start);
+        if (ShortNumber.TryRead(number, out ShortNumber plain) && plain.TryGetDouble(out double exact))
+            return exact;
         if (Utf8Parser.TryParse(number, out double value, out int length) && length == number.Length)
             return value;
         Fail(JsonError.NumberOutOfRange, start);
@@ -185,6 +187,8 @@ public ref struct JsonReader
     public decimal ReadDecimal()
     {
         ReadOnlySpan<byte> number = ReadNumber(out int start);
+        if (ShortNumber.TryRead(number, out ShortNumber plain))
+            return plain.ToDecimal();
         if (Utf8Parser.TryParse(number, out decimal value, out int length, Exponent(number)) && length == number.Length)
             return value;
         Fail(JsonError.NumberOutOfRange, start);
