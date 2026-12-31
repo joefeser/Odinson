@@ -88,7 +88,8 @@ for level in ${LEVELS:-O3 Oz}; do
       program="$folder/program/Size.wasm"
       printed=''
       if command -v wasmtime > /dev/null; then printed=", prints $(wasmtime run -Sp3 "$program" 2> "$work/messages" || cat "$work/messages")"; fi
-      printf '%s, %2d types, %-14s %9d bytes%s\n' "$level" "$types" "$library" "$(wc -c < "$program")" "$printed"
+      brotli=$(node -e 'const z=require("zlib"),b=require("fs").readFileSync(process.argv[1]);console.log(z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11,[z.constants.BROTLI_PARAM_LGWIN]:24,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}).length)' "$program")
+      printf '%s, %2d types, %-14s %9d bytes, %8d with Brotli 11%s\n' "$level" "$types" "$library" "$(wc -c < "$program")" "$brotli" "$printed"
     done
   done
 done
