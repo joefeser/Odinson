@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.ComponentModel;
+using Odinson.Reading;
 
 namespace Odinson.Formats;
 
@@ -11,6 +12,7 @@ public static class JsonFormat
     private const int GuidLength = 36;
     private const int DateLength = 10;
     private const int LongestTimeSpan = 26;
+    private const int LongestEscapedTime = 64;
 
     /// <summary>Reads a string of one character.</summary>
     public static char ReadChar(ref JsonReader reader)
@@ -35,7 +37,7 @@ public static class JsonFormat
     /// <summary>Reads an ISO 8601 time.</summary>
     public static DateTime ReadDateTime(ref JsonReader reader)
     {
-        if (IsoDateTimeParser.TryParse(reader.ReadText(), out DateTime time, out TimeSpan? offset, out bool isUtc))
+        if (TryReadTime(ref reader, out DateTime time, out TimeSpan? offset, out bool isUtc))
         {
             if (offset is null)
                 return time;
@@ -52,11 +54,25 @@ public static class JsonFormat
     /// <summary>Reads an ISO 8601 time. Without an offset it is local.</summary>
     public static DateTimeOffset ReadDateTimeOffset(ref JsonReader reader)
     {
-        if (IsoDateTimeParser.TryParse(reader.ReadText(), out DateTime time, out TimeSpan? offset, out _) &&
+        if (TryReadTime(ref reader, out DateTime time, out TimeSpan? offset, out _) &&
             TryAddOffset(time, offset ?? TimeZoneInfo.Local.GetUtcOffset(time), out DateTimeOffset value))
             return value;
         reader.FailValue();
         return default;
+    }
+
+    // The + of an offset is an escape in what Odinson and System.Text.Json write, so escapes are not rare here.
+    private static bool TryReadTime(ref JsonReader reader, out DateTime time, out TimeSpan? offset, out bool isUtc)
+    {
+        ReadOnlySpan<byte> raw = reader.ReadRawText(out bool isEscaped);
+        if (!isEscaped)
+            return IsoDateTimeParser.TryParse(raw, out time, out offset, out isUtc);
+
+        Span<byte> text = raw.Length <= LongestEscapedTime ? stackalloc byte[LongestEscapedTime] : new byte[raw.Length];
+        if (TextDecoder.TryUnescape(raw, text, out int length))
+            return IsoDateTimeParser.TryParse(text[..length], out time, out offset, out isUtc);
+        (time, offset, isUtc) = (default, null, false);
+        return false;
     }
 
     /// <summary>Reads a date such as 2024-01-31.</summary>

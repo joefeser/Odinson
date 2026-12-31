@@ -78,7 +78,7 @@ public sealed class GeneratedTypeTests
         Judge.Everything(new Collections
         {
             Numbers = [1, 2, 3, 4, 5], Names = ["a", null], Points = [new(), new() { X = 1, Y = -1 }], Doubles = [0.5], Maybe = [null, 1], Set = ["x", "y"],
-            Jagged = [[1], [], [2, 3]], Counts = new() { ["a"] = 1, ["é\""] = 2 }, ByNumber = new() { [-5] = "a", [int.MaxValue] = null },
+            Jagged = [[1], [], [2, 3]], Counts = new() { ["a"] = 1, ["é\""] = 2 }, ByNumber = new() { [-5] = "a", [int.MaxValue] = null }, ByUnsigned = new() { [0] = 1, [ushort.MaxValue] = 2 },
             Lines = new Dictionary<string, List<Line>> { ["l"] = [new("s", 1)], ["none"] = [] },
         });
     }
@@ -100,6 +100,10 @@ public sealed class GeneratedTypeTests
     [InlineData("""{"ByNumber":{"-2147483648":"a"}}""")]
     [InlineData("""{"ByNumber":{"\u0031":"a"}}""")]
     [InlineData("""{"ByNumber":[]}""")]
+    [InlineData("""{"ByUnsigned":{"65535":1,"\u0030":2}}""")]
+    [InlineData("""{"ByUnsigned":{"65536":1}}""")]
+    [InlineData("""{"ByUnsigned":{"-1":1}}""")]
+    [InlineData("""{"ByUnsigned":{"1x":1}}""")]
     [InlineData("""{"Jagged":[[1],null]}""")]
     public void CollectionIn(string json) => Judge.Read<Collections>(json);
 

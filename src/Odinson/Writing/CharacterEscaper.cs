@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Odinson.Writing;
 
@@ -14,6 +15,7 @@ internal static class CharacterEscaper
 
     private const ulong SafeFrom64 = ~(1UL << '\\' - 64 | 1UL << '`' - 64 | 1UL << 127 - 64);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsSafe(char character) =>
         character < 128 && ((character < 64 ? SafeFrom0 : SafeFrom64) >> (character & 63) & 1) != 0;
 

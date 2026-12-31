@@ -53,6 +53,19 @@ public sealed class DerivedTypeTests
         }
     }
 
+    // The methods that a listed type hides are internal, so those of another project's type are only hidden if it shows them.
+    [Theory]
+    [InlineData("")]
+    [InlineData("[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"Sample\")] ")]
+    public void ABaseTypeOfAnotherProjectGivesNoWarning(string attribute)
+    {
+        const string Library = "[Json, JsonDerivedType(typeof(Dog), \"dog\")] public partial class Animal { public int Age { get; set; } } [Json] public partial class Dog : Animal;";
+        Compiled compiled = Compiled.Against(attribute + Library,
+            "[Json, JsonDerivedType(typeof(Tabby), \"tabby\")] public partial class Cat : Animal { public int Lives { get; set; } } [Json] public partial class Tabby : Cat; [Json] public partial class Cow : Animal;");
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+    }
+
     [Fact]
     public void AreWrittenWithTheirName()
     {

@@ -15,7 +15,8 @@ internal static class TextDecoder
     {
         if (traits == TextTraits.None)
         {
-            text = Encoding.ASCII.GetString(raw);
+            // It is ASCII, which the scanner has seen, so there is nothing to check or to count.
+            text = string.Create(raw.Length, raw, static (characters, bytes) => AsciiText.Widen(bytes, characters));
             return true;
         }
 
@@ -58,28 +59,32 @@ internal static class TextDecoder
     public static bool TryUnescape(ReadOnlySpan<byte> raw, out ReadOnlySpan<byte> name)
     {
         byte[] bytes = new byte[raw.Length];
+        bool valid = TryUnescape(raw, bytes, out int length);
+        name = valid ? bytes.AsSpan(0, length) : default;
+        return valid;
+    }
+
+    // The same into a destination as long as raw.
+    public static bool TryUnescape(ReadOnlySpan<byte> raw, Span<byte> destination, out int length)
+    {
         Span<char> units = stackalloc char[2];
-        int length = 0;
-        name = default;
+        length = 0;
         while (true)
         {
             int escape = raw.IndexOf((byte)'\\');
             ReadOnlySpan<byte> plain = escape < 0 ? raw : raw[..escape];
-            plain.CopyTo(bytes.AsSpan(length));
+            plain.CopyTo(destination[length..]);
             length += plain.Length;
             if (escape < 0)
-                break;
+                return true;
 
             raw = raw[escape..];
             int read = ReadScalar(raw, units, out int count);
             if (read == 0)
                 return false;
-            length += Encoding.UTF8.GetBytes(units[..count], bytes.AsSpan(length));
+            length += Encoding.UTF8.GetBytes(units[..count], destination[length..]);
             raw = raw[read..];
         }
-
-        name = bytes.AsSpan(0, length);
-        return true;
     }
 
     // One escape, or the two of a surrogate pair. The result is the number of bytes read, or 0 for half of a pair.

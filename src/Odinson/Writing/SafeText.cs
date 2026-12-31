@@ -5,20 +5,24 @@ using System.Runtime.Intrinsics;
 
 namespace Odinson.Writing;
 
-// Copies the characters that a string may hold as they are, eight at a time where there are as many.
+// Copies the characters that a string may hold as they are, sixteen at a time where there are as many.
 internal static class SafeText
 {
     // Up to the first character that needs an escape or no longer fits. The result is their number.
     public static int Copy(ReadOnlySpan<char> text, Span<byte> destination)
     {
         int length = Math.Min(text.Length, destination.Length);
-        return length >= Vector128<ushort>.Count ? CopyLong(text[..length], destination[..length]) : CopyShort(text[..length], destination);
-    }
+        ref ushort source = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(text));
+        ref byte target = ref MemoryMarshal.GetReference(destination);
+        if (length >= Vector128<byte>.Count)
+            return CopyLong(ref source, ref target, length);
+        if (length >= Vector128<ushort>.Count)
+            return CopyEights(ref source, ref target, length);
+        if (length >= Vector64<ushort>.Count)
+            return CopyFours(ref source, ref target, length);
 
-    private static int CopyShort(ReadOnlySpan<char> text, Span<byte> destination)
-    {
         int i = 0;
-        while (i < text.Length && CharacterEscaper.IsSafe(text[i]))
+        while (i < length && CharacterEscaper.IsSafe(text[i]))
         {
             destination[i] = (byte)text[i];
             i++;
@@ -27,38 +31,79 @@ internal static class SafeText
         return i;
     }
 
-    // The last eight characters may overlap those before.
-    private static int CopyLong(ReadOnlySpan<char> text, Span<byte> destination)
+    // Eight to fifteen characters: the first eight and the last eight, which may overlap.
+    private static int CopyEights(ref ushort source, ref byte target, int length)
     {
-        ref ushort source = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(text));
-        ref byte target = ref MemoryMarshal.GetReference(destination);
-        int last = text.Length - Vector128<ushort>.Count;
+        int second = length - Vector128<ushort>.Count;
+        Vector128<byte> bytes = Narrow(Vector128.LoadUnsafe(ref source), Vector128.LoadUnsafe(ref source, (nuint)second));
+        bytes.GetLower().StoreUnsafe(ref target);
+        bytes.GetUpper().StoreUnsafe(ref target, (nuint)second);
+        Vector128<byte> found = FindUnsafe(bytes);
+        return found == Vector128<byte>.Zero ? length : CountSafe(found, Vector128<ushort>.Count, second);
+    }
+
+    // Four to seven characters in the same way.
+    private static int CopyFours(ref ushort source, ref byte target, int length)
+    {
+        int second = length - Vector64<ushort>.Count;
+        var characters = Vector128.Create(Vector64.LoadUnsafe(ref source), Vector64.LoadUnsafe(ref source, (nuint)second));
+        Vector128<byte> bytes = Narrow(characters, characters);
+        Unsafe.WriteUnaligned(ref target, bytes.AsUInt32().GetElement(0));
+        Unsafe.WriteUnaligned(ref Unsafe.Add(ref target, second), bytes.AsUInt32().GetElement(1));
+        Vector128<byte> found = FindUnsafe(bytes);
+        return found == Vector128<byte>.Zero ? length : CountSafe(found, Vector64<ushort>.Count, second);
+    }
+
+    // How many characters come before the first unsafe one, if there are two halves and the other one starts at second.
+    private static int CountSafe(Vector128<byte> found, int half, int second)
+    {
+        int first = FirstOf(found);
+        return first < half ? first : second + first - half;
+    }
+
+    // The last sixteen may overlap those before.
+    private static int CopyLong(ref ushort source, ref byte target, int length)
+    {
+        int last = length - Vector128<byte>.Count;
         int i = 0;
         while (true)
         {
-            Vector128<ushort> characters = Vector128.LoadUnsafe(ref source, (nuint)i);
-            Vector128.Narrow(characters, characters).GetLower().StoreUnsafe(ref target, (nuint)i);
-            uint unsafeOnes = FindUnsafe(characters);
-            if (unsafeOnes != 0)
-                return i + BitOperations.TrailingZeroCount(unsafeOnes);
+            Vector128<byte> bytes = Narrow(
+                Vector128.LoadUnsafe(ref source, (nuint)i), Vector128.LoadUnsafe(ref source, (nuint)(i + Vector128<ushort>.Count)));
+            bytes.StoreUnsafe(ref target, (nuint)i);
+            Vector128<byte> found = FindUnsafe(bytes);
+            if (found != Vector128<byte>.Zero)
+                return i + FirstOf(found);
             if (i == last)
-                return text.Length;
-            i = Math.Min(i + Vector128<ushort>.Count, last);
+                return length;
+            i = Math.Min(i + Vector128<byte>.Count, last);
         }
     }
 
-    // CharacterEscaper.IsSafe for eight characters: a bit for each that is not. Two characters that differ in one bit take
-    // one comparison: & and ', < and >.
-    private static uint FindUnsafe(Vector128<ushort> characters)
+    // A character over 255 becomes 255.
+    private static Vector128<byte> Narrow(Vector128<ushort> first, Vector128<ushort> second)
     {
-        Vector128<ushort> outside = Vector128.GreaterThan(characters - Vector128.Create((ushort)' '), Vector128.Create((ushort)('~' - ' ')));
-        Vector128<ushort> pairs = Vector128.Equals(characters & Vector128.Create((ushort)0xFFFE), Vector128.Create((ushort)'&')) |
-            Vector128.Equals(characters | Vector128.Create((ushort)2), Vector128.Create((ushort)'>'));
-        Vector128<ushort> single = Vector128.Equals(characters, Vector128.Create((ushort)'"')) | Vector128.Equals(characters, Vector128.Create((ushort)'+')) |
-            Vector128.Equals(characters, Vector128.Create((ushort)'\\')) | Vector128.Equals(characters, Vector128.Create((ushort)'`'));
-
-        // As bytes, because x64 has no instruction that takes the bits of wider elements.
-        Vector128<ushort> found = outside | pairs | single;
-        return Vector128.Narrow(found, Vector128<ushort>.Zero).ExtractMostSignificantBits();
+        Vector128<ushort> most = Vector128.Create((ushort)byte.MaxValue);
+        return Vector128.Narrow(Vector128.Min(first, most), Vector128.Min(second, most));
     }
+
+    // CharacterEscaper.IsSafe for sixteen characters: not zero for each that is not. A character over 255 has become 255, which
+    // is not safe either. Each half of a byte names the groups it can be in, and an unsafe byte is in one that both name:
+    // the control characters and all from 128 on, " & ' +, < >, \, ` and 127.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> FindUnsafe(Vector128<byte> characters)
+    {
+        const byte Row = 1, Row2 = 2, Row3 = 4, Row5 = 8, Row6 = 16, Row7 = 32;
+        Vector128<byte> low = Vector128.Create(
+            Row | Row6, Row, Row | Row2, Row, Row, Row, Row | Row2, Row | Row2,
+            Row, Row, Row, Row | Row2, Row | Row3 | Row5, Row, Row | Row3, Row | Row7);
+        Vector128<byte> high = Vector128.Create(Row, Row, Row2, Row3, 0, Row5, Row6, Row7, Row, Row, Row, Row, Row, Row, Row, Row);
+        Vector128<byte> half = Vector128.Create((byte)15);
+        return Vector128.ShuffleNative(low, characters & half) & Vector128.ShuffleNative(high, (characters.AsUInt16() >> 4).AsByte() & half);
+    }
+
+    // Apart, because it takes many instructions on some processors and is rarely needed.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int FirstOf(Vector128<byte> found) =>
+        BitOperations.TrailingZeroCount(Vector128.GreaterThan(found, Vector128<byte>.Zero).ExtractMostSignificantBits());
 }

@@ -37,26 +37,26 @@ for exactly the types you marked, and you can step into every line of it.
 
 > **This is a preview.** What is on this page works. Names can still change.
 
-<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 32 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.5 and 9.3 microseconds; writing the order 1.6 and 3.1 microseconds; reading a large object 68 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 847 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 382 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
+<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 27 ns with Odinson and 279 ns with System.Text.Json; reading an order with eight lines 2.2 and 9.4 microseconds; writing the order 1.3 and 3.1 microseconds; reading a large object 61 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 890 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 388 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
 ## Less work, less time
 
 JSON arrives as UTF-8. Odinson reads the bytes where they are and puts the values
 straight into your object, with no converters, metadata or lookups in between.
 
-Against System.Text.Json (STJ) with its source generator, Odinson is 1.8 to 8.9 times faster
+Against System.Text.Json (STJ) with its source generator, Odinson is 1.9 to 10.2 times faster
 with Native AOT on .NET 11, on an Apple M1 and an Intel i7-7820HQ:
 
 | | Apple M1: STJ | Odinson | Faster | Intel i7: STJ | Odinson | Faster |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Read a tiny event | 140 ns | **24 ns** | 5.8× | 289 ns | **32 ns** | 8.9× |
-| Write it | 32 ns | **13 ns** | 2.5× | 60 ns | **25 ns** | 2.4× |
-| Read an order with eight lines | 4.9 µs | **1.4 µs** | 3.5× | 9.3 µs | **2.5 µs** | 3.8× |
-| Write it | 1.5 µs | **0.8 µs** | 1.8× | 3.1 µs | **1.6 µs** | 2.0× |
-| Read a large object, 79 properties in 31 KB | 104 µs | **40 µs** | 2.6× | 205 µs | **68 µs** | 3.0× |
-| Write it | 44 µs | **23 µs** | 1.9× | 93 µs | **43 µs** | 2.2× |
-| Read a thousand orders | 5.3 ms | **1.6 ms** | 3.3× | 10.2 ms | **2.8 ms** | 3.7× |
-| Write them | 1.5 ms | **0.8 ms** | 1.8× | 3.0 ms | **1.5 ms** | 2.0× |
+| Read a tiny event | 140 ns | **14.5 ns** | 9.7× | 279 ns | **27 ns** | 10.2× |
+| Write it | 32 ns | **13 ns** | 2.5× | 60 ns | **26 ns** | 2.3× |
+| Read an order with eight lines | 4.8 µs | **1.1 µs** | 4.4× | 9.4 µs | **2.2 µs** | 4.3× |
+| Write it | 1.5 µs | **0.8 µs** | 1.9× | 3.1 µs | **1.3 µs** | 2.4× |
+| Read a large object, 79 properties in 31 KB | 103 µs | **32 µs** | 3.2× | 205 µs | **61 µs** | 3.4× |
+| Write it | 45 µs | **21 µs** | 2.1× | 92 µs | **37 µs** | 2.5× |
+| Read a thousand orders | 5.3 ms | **1.3 ms** | 4.1× | 10.2 ms | **2.4 ms** | 4.2× |
+| Write them | 1.5 ms | **0.8 ms** | 1.9× | 3.1 ms | **1.3 ms** | 2.4× |
 
 ## Less garbage
 
@@ -80,14 +80,14 @@ to 12 members each:
 
 | | System.Text.Json | Odinson | Smaller |
 | --- | ---: | ---: | ---: |
-| 10 types, compiled for speed (`-O3`) | 2,763 KB | **687 KB** | 4.0× |
-| 30 types, compiled for speed | 4,371 KB | **847 KB** | 5.2× |
-| 10 types, compiled for size (`-Oz`) | 1,342 KB | **326 KB** | 4.1× |
-| 30 types, compiled for size | 2,018 KB | **382 KB** | 5.3× |
+| 10 types, compiled for speed (`-O3`) | 2,763 KB | **685 KB** | 4.0× |
+| 30 types, compiled for speed | 4,371 KB | **890 KB** | 4.9× |
+| 10 types, compiled for size (`-Oz`) | 1,342 KB | **330 KB** | 4.1× |
+| 30 types, compiled for size | 2,018 KB | **388 KB** | 5.2× |
 
 Without JSON the same program is 52 to 58 KB at `-O3` and 32 to 36 KB at `-Oz`.
 
-Each further type adds about 8 KB at `-O3` and 3 KB at `-Oz`. With System.Text.Json it
+Each further type adds about 10 KB at `-O3` and 3 KB at `-Oz`. With System.Text.Json it
 adds 80 KB and 34 KB.
 
 <details>
@@ -99,20 +99,20 @@ adds 80 KB and 34 KB.
 - **Times:** from UTF-8 bytes to the object and from the object to a buffer that is used
   again. Native AOT on an Apple M1 and an Intel Core i7-7820HQ, both in a Linux virtual
   machine with nothing else running. The median of six runs, each of which gives its best
-  round. The runs agree within 14%, except System.Text.Json's for the large object in another
-  order on the M1: 24%.
+  round. The runs agree within 14%, except two of System.Text.Json's on the M1. There, one
+  run each took longer: 132% for writing the tiny event and 24% for writing the order.
 - **Order of properties:** they come in the order of the class, as both libraries write them,
   and Odinson looks for the next one first. When they come in another order, reading the
-  large object takes Odinson about 40% longer: 57 µs on the M1 and 95 µs on the i7. That is
-  still 1.8 and 2.2 times faster than System.Text.Json, which takes as long as before.
+  large object takes Odinson 33 to 38% longer: 44 µs on the M1 and 81 µs on the i7. That
+  is still 2.4 and 2.6 times faster than System.Text.Json, which takes as long as before.
 - **Allocations:** what .NET counts for the thread during one operation, the same on both
   machines. The result alone is what stays in memory when only the object is kept.
 - **Size:** uncompressed modules, from `measure-size.sh`. The members are numbers, text,
   dates, GUIDs, enums, lists and a nested record, in a different selection and order for each
   type. If the types were alike, the compiler would merge their code and the numbers would
   look better than your program's.
-- **Compressed size:** with Brotli 11, 137 KB against 300 KB for 10 types compiled for speed
-  and 149 KB against 336 KB for 30, and 108 KB against 246 KB and 114 KB against 277 KB
+- **Compressed size:** with Brotli 11, 136 KB against 300 KB for 10 types compiled for speed
+  and 148 KB against 336 KB for 30, and 109 KB against 246 KB and 115 KB against 277 KB
   compiled for size. System.Text.Json repeats much of its code for each type, which
   compresses well.
 - Both versions of each program do the same work and print the same results.

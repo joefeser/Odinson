@@ -37,6 +37,19 @@ public sealed class JsonAnyTests
         }
     }
 
+    // Reading leaves the text as it is, so what is wrong with it shows when it is needed.
+    [Theory]
+    [InlineData("22FF22")]
+    [InlineData("7B22C3223A317D")]
+    [InlineData("22C3285C6E22")]
+    [InlineData("225C756438303022")]
+    public void TextThatIsNotValidIsAnErrorInWriting(string hexadecimal)
+    {
+        JsonAny value = JsonAny.FromJson(Convert.FromHexString(hexadecimal));
+        Assert.Contains("not valid UTF-8", Assert.ThrowsAny<JsonException>(() => value.ToJson()).Message, StringComparison.Ordinal);
+        Assert.ThrowsAny<JsonException>(value.ToJsonUtf8Bytes);
+    }
+
     [Fact]
     public void AreAsDeepAsOtherDocuments()
     {
