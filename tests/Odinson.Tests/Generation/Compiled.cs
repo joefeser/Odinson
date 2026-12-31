@@ -46,6 +46,9 @@ internal sealed class Compiled
     {
     }
 
+    // As in a project without implicit usings: the package's own alias, and what the source itself imports.
+    public static Compiled OnItsOwn(string source) => new(source, LanguageVersion.CSharp14, ["global using JsonAttribute = Odinson.JsonAttribute;"]);
+
     private Compiled(string source, LanguageVersion version, params string[] others)
     {
         _options = new CSharpParseOptions(version);

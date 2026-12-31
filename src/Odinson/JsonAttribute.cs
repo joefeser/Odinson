@@ -7,5 +7,8 @@ namespace Odinson;
 public sealed class JsonAttribute : Attribute
 {
     /// <summary>How member names become JSON names. JsonPropertyName overrides it.</summary>
-    public JsonKnownNamingPolicy Naming { get; set; }
+    public JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
+
+    /// <summary>Whether the enums in this type's members are written by name. A JsonConverter on a member overrides it.</summary>
+    public bool UseStringEnumConverter { get; set; }
 }

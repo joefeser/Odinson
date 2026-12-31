@@ -55,7 +55,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         }
 
         if (type.ExtraMembers is not null)
-            code.Line("global::System.Collections.Generic.Dictionary<string, global::Odinson.JsonValue>? extra = null;");
+            code.Line("global::System.Collections.Generic.Dictionary<string, global::Odinson.JsonAny>? extra = null;");
     }
 
     private void EmitLoop(MemberModel[] members)

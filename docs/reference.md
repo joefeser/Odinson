@@ -7,7 +7,8 @@
 | | |
 | --- | --- |
 | `[Json]` | On a `partial` class, record, struct or record struct: adds the methods below |
-| `[Json(Naming = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+| `[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+| `[Json(UseStringEnumConverter = true)]` | Writes the enums in its members by name. See [Enums by name](usage.md#enums-by-name) |
 
 `System.Text.Json.Serialization` has a class `JsonAttribute` too. The package makes `[Json]`
 mean Odinson's, also in a file that imports both. If C# still reports `CS0104`, both `using`
@@ -73,21 +74,21 @@ System.Text.Json does it. The text is safe in HTML and any reader turns it back.
 `ReadJson` and `WriteJson(ref JsonWriter)` are what generated types call for each other. You
 don't need them.
 
-## JsonValue
+## JsonAny
 
 Any JSON value, with all the methods above and these:
 
 | | |
 | --- | --- |
-| `JsonValueKind Kind` | What it is. `Undefined` for `default(JsonValue)`, which holds nothing and can't be written |
-| `JsonValue this[string name]` | A property. Throws `KeyNotFoundException` if there is none |
-| `bool TryGetProperty(string name, out JsonValue value)` | The same without the exception. Of several with one name, the last |
-| `JsonValue this[int index]` | An item of an array |
-| `IEnumerable<JsonValue> Items` | All items of an array |
-| `IEnumerable<KeyValuePair<string, JsonValue>> Properties` | All properties of an object, in their order |
+| `JsonValueKind Kind` | What it is. `Undefined` for `default(JsonAny)`, which holds nothing and can't be written |
+| `JsonAny this[string name]` | A property. Throws `KeyNotFoundException` if there is none |
+| `bool TryGetProperty(string name, out JsonAny value)` | The same without the exception. Of several with one name, the last |
+| `JsonAny this[int index]` | An item of an array |
+| `IEnumerable<JsonAny> Items` | All items of an array |
+| `IEnumerable<KeyValuePair<string, JsonAny>> Properties` | All properties of an object, in their order |
 | `GetString()`, `GetBoolean()`, `GetInt32()`, `GetInt64()`, `GetUInt64()`, `GetSingle()`, `GetDouble()`, `GetDecimal()` | The value. `GetString()` may return null |
 | `T? GetValue<T>()` | A value of a `[Json]` type |
-| `static JsonValue From(...)` | Makes one from a string, a `bool`, a number or a value of a `[Json]` type |
+| `static JsonAny From(...)` | Makes one from a string, a `bool`, a number or a value of a `[Json]` type |
 | `string ToString()` | The text of a string, and the JSON of everything else as it stood in the document |
 
 If the value is of another kind, they throw a `JsonException`. Two values are equal if their
@@ -141,5 +142,5 @@ The other public methods of both types are for the generated code.
 | ODIN011 | A `required` member has `[JsonIgnore]` | C# needs a value for it. Remove `required` or the attribute |
 | ODIN012 | The converter can't be used. The message says why | Give it [the two static methods](#in-a-converter), with exactly the type of the member |
 | ODIN013 | `[JsonNumberHandling]` is on a member that has no numbers | Remove it. On a type it is for all numbers in it |
-| ODIN014 | `[JsonExtensionData]` is on a member that can't be used for it. The message says why | Make it a `Dictionary<string, JsonValue>` with a getter and a setter |
+| ODIN014 | `[JsonExtensionData]` is on a member that can't be used for it. The message says why | Make it a `Dictionary<string, JsonAny>` with a getter and a setter |
 | ODIN015 | The list of derived types can't be used. The message says why | Each type in it derives from the class with the list, has `[Json]`, isn't abstract and has a name of its own |

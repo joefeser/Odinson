@@ -18,7 +18,7 @@ string json = order!.ToJson();
   at a time.
 - Classes, records, structs, constructors, `required` and `init` members, enums as
   numbers or names, numbers in strings, collections and dictionaries.
-- Derived types, and `JsonValue` for JSON that no type describes.
+- Derived types, and `JsonAny` for JSON that no type describes.
 - `[JsonPropertyName]`, `[JsonIgnore]` and other attributes of
   `System.Text.Json.Serialization` keep their meaning.
 - Your own formats: a converter is two static methods, called directly.

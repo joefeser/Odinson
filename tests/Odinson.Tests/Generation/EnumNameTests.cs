@@ -87,6 +87,26 @@ public sealed class EnumNameTests
         Judge.Everything(new EnumKeys { ByFlags = new() { [Flags.RG | Flags.Blue] = 1, [(Flags)64] = 2 } });
     }
 
+    // The type's setting is what a converter in System.Text.Json's options is: it comes after a member's own converter and before
+    // that of the enum.
+    [Theory]
+    [InlineData("""{"Day":"Monday","Perhaps":"tuesday","Days":["Friday",3],"ByDay":{"Sunday":"Saturday"},"Scale":"Low","Own":"#5","Marked":"Red"}""")]
+    [InlineData("""{"Day":1,"Perhaps":null,"Days":[],"ByDay":{},"Scale":2,"Own":"#-1","Marked":4}""")]
+    [InlineData("""{"Day":"Nope"}""")]
+    [InlineData("""{"Scale":"x"}""")]
+    [InlineData("""{"Own":"Sunday"}""")]
+    public void AllEnumsOfATypeByName(string json)
+    {
+        var options = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
+        EnumsByName? expected = null, actual = null;
+        Exception? theirs = Record.Exception(() => expected = JsonSerializer.Deserialize<EnumsByName>(json, options));
+        Exception? ours = Record.Exception(() => actual = EnumsByName.FromJson(json));
+
+        Assert.Equal(theirs is null, ours is null);
+        if (expected is not null)
+            Assert.Equal(JsonSerializer.Serialize(expected, options), actual!.ToJson());
+    }
+
     [Theory]
     [InlineData("""{"Plain": "Nope"}""", 10)]
     [InlineData("""{"Plain": "Red,Nope"}""", 10)]
@@ -237,4 +257,30 @@ public sealed partial class EnumKeys
     public Dictionary<Unsigned, int>? ByUnsigned { get; set; }
 
     public IReadOnlyDictionary<DayOfWeek, int>? ByUnmarked { get; set; }
+}
+
+[Json(UseStringEnumConverter = true)]
+public partial class EnumsByName
+{
+    public DayOfWeek Day { get; set; }
+
+    public DayOfWeek? Perhaps { get; set; }
+
+    public List<DayOfWeek> Days { get; set; } = [];
+
+    public Dictionary<DayOfWeek, DayOfWeek> ByDay { get; set; } = [];
+
+    public Scale Scale { get; set; }
+
+    [JsonConverter(typeof(DayNumberConverter))]
+    public DayOfWeek Own { get; set; }
+
+    public Plain Marked { get; set; }
+}
+
+[JsonConverter(typeof(ScaleConverter))]
+public enum Scale
+{
+    Low = 1,
+    High,
 }

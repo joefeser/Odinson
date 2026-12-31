@@ -111,7 +111,7 @@ public sealed class DerivedTypeTests
         Read<Zoo>(JsonSerializer.Serialize(zoo));
         Read<Zoo>("""{"All":[{"Lives":1,"$type":"cat"},{"$type":"dog","Bark":1}],"First":{"Name":"q","$type":"puppy"}}""");
         Assert.IsType<Puppy>(Animal.FromJsonArray("""[{"Age":4,"$type":"puppy"}]"""u8)![0]);
-        Assert.IsType<Dog>(JsonValue.FromJson("""{"$type":"dog"}""").GetValue<Animal>());
+        Assert.IsType<Dog>(JsonAny.FromJson("""{"$type":"dog"}""").GetValue<Animal>());
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public partial class Nameless : Animal
 [Json]
 public partial class Fish : Animal;
 
-// Apart, as System.Text.Json doesn't know JsonValue.
+// Apart, as System.Text.Json doesn't know JsonAny.
 [Json]
 [JsonDerivedType(typeof(Keeper), "keeper")]
 public partial class KeeperBase
@@ -259,7 +259,7 @@ public partial class KeeperBase
 public partial class Keeper : KeeperBase
 {
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra { get; set; }
+    public Dictionary<string, JsonAny>? Extra { get; set; }
 }
 
 [Json]

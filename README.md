@@ -114,7 +114,7 @@ and `Uri`.
 **Derived types.** `[JsonDerivedType]` on a base class says which types there are. The
 member that names the type may stand anywhere in the object.
 
-**JSON you don't know.** [`JsonValue`](docs/usage.md#json-you-dont-know) holds a value of
+**JSON you don't know.** [`JsonAny`](docs/usage.md#json-you-dont-know) holds a value of
 any shape. With `[JsonExtensionData]` a type keeps the members that it doesn't know, and
 writes them again.
 
@@ -130,7 +130,7 @@ for each type, not two.
 For camelCase names, say it once on the type:
 
 ```csharp
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Line(string Sku, int Quantity);
 ```
 

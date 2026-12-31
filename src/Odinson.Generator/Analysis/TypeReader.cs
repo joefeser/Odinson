@@ -59,7 +59,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (constructor is null && !type.IsAbstract)
             Report(Diagnostics.NoConstructor, type, type.Name);
 
-        int policy = Naming(type);
+        var settings = new JsonSettings(type);
         var members = new List<(int Order, MemberModel Member)>();
         var unread = new List<string>();
         var extra = new ExtraMemberReader(attributes);
@@ -77,11 +77,11 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
                 continue;
             }
 
-            MemberModel? member = CreateMember(type, attributes, found, parameter, policy);
+            MemberModel? member = CreateMember(type, attributes, found, parameter, settings);
             if (member is not null)
                 members.Add((found.Attributes.Argument<int>("JsonPropertyOrder"), member));
             if (member is null or { Read: ReadMode.None })
-                unread.Add(NameOf(found, policy));
+                unread.Add(NameOf(found, settings));
         }
 
         foreach (IParameterSymbol parameter in constructor?.Parameters.Where(parameter => !bound.Contains(parameter)) ?? [])
@@ -115,10 +115,10 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         };
     }
 
-    private static string NameOf(FoundMember found, int policy) =>
-        found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(policy, found.Symbol.Name);
+    private static string NameOf(FoundMember found, JsonSettings settings) =>
+        found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(settings.PropertyNamingPolicy, found.Symbol.Name);
 
-    private MemberModel? CreateMember(INamedTypeSymbol type, JsonAttributes typeAttributes, FoundMember found, IParameterSymbol? parameter, int policy)
+    private MemberModel? CreateMember(INamedTypeSymbol type, JsonAttributes typeAttributes, FoundMember found, IParameterSymbol? parameter, JsonSettings settings)
     {
         string shown = $"{type.Name}.{found.Symbol.Name}";
         CheckAttributes(found.Symbol, found.Attributes);
@@ -130,7 +130,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (condition == JsonIgnoreConditions.Always)
             return null;
         var converters = new ConverterReader(compilation, type);
-        if (new ValueClassifier(converters).Classify(found.Type, found.Attributes) is not { } classified)
+        if (new ValueClassifier(converters, settings.UseStringEnumConverter).Classify(found.Type, found.Attributes) is not { } classified)
         {
             if (converters.Problem is { } problem)
                 Report(Diagnostics.UnusableConverter, found.Symbol, shown, problem.Converter, problem.Reason);
@@ -156,7 +156,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (read == ReadMode.None && condition != JsonIgnoreConditions.WhenReading && value.Kind is ValueKind.List or ValueKind.Set or ValueKind.Dictionary)
             Report(Diagnostics.NotFilled, found.Symbol, shown);
 
-        return new MemberModel(SymbolNames.Escape(found.Symbol.Name), NameOf(found, policy), value)
+        return new MemberModel(SymbolNames.Escape(found.Symbol.Name), NameOf(found, settings), value)
         {
             Read = read,
             Write = !found.CanWrite ? WriteMode.Never : JsonIgnoreConditions.ToWriteMode(condition, value.CanBeNull),
@@ -181,9 +181,6 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
     private static bool IsFor(IParameterSymbol parameter, FoundMember member) =>
         string.Equals(parameter.Name, member.Symbol.Name, StringComparison.OrdinalIgnoreCase) && SymbolEqualityComparer.Default.Equals(parameter.Type, member.Type);
 
-    private static int Naming(INamedTypeSymbol type) => type.GetAttributes()
-        .First(static attribute => attribute.AttributeClass?.ToDisplayString() == WellKnownNames.JsonAttribute)
-        .NamedArguments.FirstOrDefault(static argument => argument.Key == "Naming").Value.Value as int? ?? 0;
 
     private static IEnumerable<INamedTypeSymbol> Outward(INamedTypeSymbol type)
     {

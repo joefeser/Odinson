@@ -13,7 +13,7 @@ Console.WriteLine(json);
 Console.WriteLine(Station.FromJson(json)!.Readings["wind"][0]);
 Console.Error.WriteLine(RuntimeFeature.IsDynamicCodeSupported ? "This is the JIT." : "This is Native AOT.");
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Station(string Name, DateTimeOffset At)
 {
     public Dictionary<string, double[]> Readings { get; init; } = [];

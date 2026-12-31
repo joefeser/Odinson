@@ -7,7 +7,7 @@ This page says what Odinson does and why. The rule for everything not listed her
 
 | Part | Target | Job |
 | --- | --- | --- |
-| `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonValue`, streams |
+| `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonAny`, streams |
 | Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type |
 
 `System.Text.Json` is part of every target. Odinson uses its attributes and its
@@ -87,7 +87,7 @@ the ones it calls.
 | Integer out of range, `1.0` or `1e2` for an integer | Error | Same |
 | `1e999` for a `double` | Infinity | Same |
 | Number in a string | Error, unless `[JsonNumberHandling]` allows it | Same |
-| Enum | Number, or name with `[JsonConverter(typeof(JsonStringEnumConverter<T>))]` | Same |
+| Enum | Number, or name with `JsonStringEnumConverter` or `UseStringEnumConverter` | Same |
 | Deeper than 64 levels, in skipped values too | Error | Same |
 | Data after the value, comments, trailing commas | Error | Same |
 | Byte order mark | Error in a span, skipped in a stream | Same |
@@ -112,7 +112,7 @@ is a depth over 64, which is also how a cycle ends. After an error, an
 
 These work: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclude`,
 `JsonRequired`, `JsonConstructor`, `JsonPropertyOrder`, `JsonNumberHandling`,
-`JsonUnmappedMemberHandling`, `JsonExtensionData` with `JsonValue`,
+`JsonUnmappedMemberHandling`, `JsonExtensionData` with `JsonAny`,
 `JsonStringEnumMemberName`, `JsonPolymorphic` and `JsonDerivedType`, and `JsonConverter`
 for a static converter or `JsonStringEnumConverter`. Any other System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
 
@@ -122,7 +122,7 @@ the name with those of the same length, and only what isn't found goes the long 
 another case, white space, several names, a number. The spelling with escapes is worked
 out while building too.
 
-`JsonValue` is a struct around the value's own bytes. There is no table of what is inside,
+`JsonAny` is a struct around the value's own bytes. There is no table of what is inside,
 so reading one costs a check of its form and one copy, and a program that never uses it has
 none of its code. Wrong text in a string is found when the string is used, as in
 System.Text.Json. It is written like every other value, so white space goes and the same
@@ -135,8 +135,10 @@ The generator knows the whole list, so there is no table and no lookup by `Type`
 that has no list and is in none has the same code as before.
 
 Naming is a setting of the type:
-`[Json(Naming = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,
-so it costs nothing at run time.
+`[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,
+so it costs nothing at run time. `UseStringEnumConverter = true` is the other one. As the
+option of that name in System.Text.Json, it comes before a converter on the enum and after
+one on the member.
 
 ## Errors
 

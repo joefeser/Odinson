@@ -6,7 +6,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Analysis;
 
 // Says how a type stands in JSON, or that Odinson does not support it.
-internal sealed class ValueClassifier(ConverterReader converters)
+internal sealed class ValueClassifier(ConverterReader converters, bool namesEnums)
 {
     private static readonly Dictionary<SpecialType, ValueKind> SpecialTypes = new()
     {
@@ -68,6 +68,9 @@ internal sealed class ValueClassifier(ConverterReader converters)
             return null;
         if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             return WithElement(ValueKind.Nullable, type, named.TypeArguments[0]) is { } nullable ? nullable with { CanBeNull = true } : null;
+        // As in System.Text.Json, the setting comes before what the enum itself says.
+        if (namesEnums && named.TypeKind == TypeKind.Enum)
+            return converters.ReadEnum("JsonStringEnumConverter", named);
         if (new JsonAttributes(named).Argument<ITypeSymbol>("JsonConverter") is { } converter)
             return converters.Read(converter, type);
         if (HasJsonAttribute(named) || named.ToDisplayString() == WellKnownNames.Value)

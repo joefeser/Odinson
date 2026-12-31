@@ -28,14 +28,14 @@ catch (JsonException error)
     Console.WriteLine($"Wrong at {error.Path}");
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Playlist(string Title, List<Track> Tracks)
 {
     [JsonIgnore]
     public TimeSpan Length => new(Tracks.Sum(static track => track.Length.Ticks));
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial record Track(string Artist, string Name, TimeSpan Length)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

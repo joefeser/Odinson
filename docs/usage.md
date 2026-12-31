@@ -246,8 +246,8 @@ methods take, is part of .NET 10.
 
 ## Names
 
-Names are compared and written exactly as you wrote them. `Naming` changes them for a whole
-type, and `[JsonPropertyName]` for one member. It comes from
+Names are compared and written exactly as you wrote them. `PropertyNamingPolicy` changes
+them for a whole type, and `[JsonPropertyName]` for one member. It comes from
 `System.Text.Json.Serialization`, like all other attributes on this page except `[Json]`.
 
 ```csharp
@@ -256,7 +256,7 @@ using Odinson;
 
 Console.WriteLine(new User { FirstName = "Ada", Id = 1 }.ToJson());
 
-[Json(Naming = JsonKnownNamingPolicy.SnakeCaseLower)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 public partial class User
 {
     public string? FirstName { get; set; }
@@ -271,7 +271,7 @@ public partial class User
 {"_id":1,"first_name":"Ada"}
 ```
 
-`Naming` can be `CamelCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower` or
+`PropertyNamingPolicy` can be `CamelCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower` or
 `KebabCaseUpper`. It counts for the type itself, not for the types of its members: give those
 their own.
 
@@ -649,7 +649,9 @@ InProgress
 Closed
 ```
 
-Put it on the enum, or on one member for an enum from a library. As in System.Text.Json:
+Put it on the enum, or on one member for an enum from a library. For all enums in a type's
+members, set it on the type: `[Json(UseStringEnumConverter = true)]`. Only a converter on the
+member itself comes before that. As in System.Text.Json:
 
 - A name is found in any case. One from `[JsonStringEnumMemberName]` must match exactly.
 - Numbers are read too, and a value without a name is written as its number.
@@ -694,23 +696,23 @@ list of lists. A nested type has its own.
 
 ## JSON you don't know
 
-`JsonValue` holds any JSON value. Use it as a member, or read a whole document into it:
+`JsonAny` holds any JSON value. Use it as a member, or read a whole document into it:
 
 ```csharp
 using System.Text.Json.Serialization;
 using Odinson;
 
-JsonValue value = JsonValue.FromJson("""{"user":{"name":"Ada","tags":["a","b"]},"score":1.50}""");
+JsonAny value = JsonAny.FromJson("""{"user":{"name":"Ada","tags":["a","b"]},"score":1.50}""");
 Console.WriteLine(value["user"]["name"].GetString());
 Console.WriteLine(value["score"].GetDecimal());
-foreach (JsonValue tag in value["user"]["tags"].Items)
+foreach (JsonAny tag in value["user"]["tags"].Items)
     Console.WriteLine(tag);
 if (!value.TryGetProperty("missing", out _))
     Console.WriteLine("not there");
 
 Device device = Device.FromJson("""{"Name":"lamp","color":"red","level":{"max":5}}""")!;
 Console.WriteLine(device.Others!["level"]["max"].GetInt32());
-device.Others["on"] = JsonValue.From(true);
+device.Others["on"] = JsonAny.From(true);
 Console.WriteLine(device.ToJson());
 
 [Json]
@@ -719,7 +721,7 @@ public partial class Device
     public string Name { get; set; } = "";
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Others { get; set; }
+    public Dictionary<string, JsonAny>? Others { get; set; }
 }
 ```
 
@@ -735,12 +737,12 @@ not there
 
 - `Kind` says what it is. `Items` and `Properties` list what is inside.
 - The `Get` methods throw a `JsonException` if the value is something else.
-- `GetValue<Order>()` reads one of your own types from it, and `JsonValue.From(order)` does the
+- `GetValue<Order>()` reads one of your own types from it, and `JsonAny.From(order)` does the
   opposite.
 - It has all the methods that `[Json]` gives your types, so you can read a long stream of
   unknown JSON lines too.
 
-A `JsonValue` is a copy of its own piece of the JSON, and what you take out of it is a part of
+A `JsonAny` is a copy of its own piece of the JSON, and what you take out of it is a part of
 that copy. A property is found by reading from the start, so keep the ones you need again. If you
 know what comes, use a `[Json]` type: it reads everything once and looks nothing up.
 

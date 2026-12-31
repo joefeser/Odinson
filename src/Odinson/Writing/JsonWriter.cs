@@ -397,7 +397,7 @@ public ref struct JsonWriter
         }
         else
         {
-            Fail(new JsonException("A JsonValue holds text that is not valid UTF-8 or half of a surrogate pair."));
+            Fail(new JsonException("A JsonAny holds text that is not valid UTF-8 or half of a surrogate pair."));
         }
 
         _isCommaDue = true;

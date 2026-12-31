@@ -20,7 +20,7 @@ internal sealed class ExtraMemberReader(JsonAttributes type)
             : type.Argument<int>("JsonUnmappedMemberHandling") == 1 ? "the type rejects unknown members"
             : isParameter ? "it is set through the constructor"
             : found.IsRequired || found.Attributes.Has("JsonRequired") ? "it is required"
-            : !IsDictionary(found.Type) ? "its type is not Dictionary<string, JsonValue> or IDictionary<string, JsonValue>"
+            : !IsDictionary(found.Type) ? "its type is not Dictionary<string, JsonAny> or IDictionary<string, JsonAny>"
             : !found.CanRead || !found.CanWrite ? "it needs a getter and a setter"
             : null;
         if (problem is null)

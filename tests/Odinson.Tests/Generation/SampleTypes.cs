@@ -218,7 +218,7 @@ public static partial class Outer
     internal partial record struct Inner(int A, string? B);
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Camel
 {
     public int OrderId { get; set; }

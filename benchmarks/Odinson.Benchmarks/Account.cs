@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Odinson.Benchmarks;
 
 // One large object as a customer database might send it: 79 members, nested up to three levels, with lists and dictionaries.
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Account
 {
     public Guid Id { get; set; }
@@ -87,7 +87,7 @@ public partial class Account
     public Dictionary<string, int> Counters { get; set; } = [];
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Address
 {
     public string Street { get; set; } = "";
@@ -100,7 +100,7 @@ public partial class Address
     public Location? Location { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Location
 {
     public double Latitude { get; set; }
@@ -108,7 +108,7 @@ public partial class Location
     public double? Accuracy { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Company
 {
     public string Name { get; set; } = "";
@@ -119,7 +119,7 @@ public partial class Company
     public List<string> Brands { get; set; } = [];
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class PaymentMethod
 {
     public string Provider { get; set; } = "";
@@ -130,7 +130,7 @@ public partial class PaymentMethod
     public Address? BillingAddress { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Contract
 {
     public Guid Id { get; set; }
@@ -143,7 +143,7 @@ public partial class Contract
     public ServiceLevel? ServiceLevel { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class ServiceLevel
 {
     public string Name { get; set; } = "";
@@ -152,7 +152,7 @@ public partial class ServiceLevel
     public bool Includes24x7 { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Contact
 {
     public Guid Id { get; set; }
@@ -164,7 +164,7 @@ public partial class Contact
     public DateTimeOffset AddedAt { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Invoice
 {
     public Guid Id { get; set; }
@@ -180,7 +180,7 @@ public partial class Invoice
     public List<InvoiceLine> Lines { get; set; } = [];
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class InvoiceLine
 {
     public string Sku { get; set; } = "";
@@ -191,7 +191,7 @@ public partial class InvoiceLine
     public double? Weight { get; set; }
 }
 
-[Json(Naming = JsonKnownNamingPolicy.CamelCase)]
+[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 public partial class Ticket
 {
     public int Id { get; set; }

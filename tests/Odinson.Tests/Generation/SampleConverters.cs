@@ -282,3 +282,28 @@ public static class CelsiusConverter
 
 [Json]
 public partial record Weather(string City, Celsius Temperature, Celsius? Yesterday);
+
+// An enum as "#" and its number, which no other format looks like.
+public sealed class DayNumberConverter : JsonConverter<DayOfWeek>
+{
+    public static DayOfWeek Read(ref JsonReader reader) => (DayOfWeek)Parse(reader.GetString());
+
+    public static void Write(ref JsonWriter writer, DayOfWeek value) => writer.WriteString($"#{(int)value}");
+
+    public override DayOfWeek Read(ref StjReader reader, Type typeToConvert, JsonSerializerOptions options) => (DayOfWeek)Parse(reader.GetString());
+
+    public override void Write(StjWriter writer, DayOfWeek value, JsonSerializerOptions options) => writer.WriteStringValue($"#{(int)value}");
+
+    internal static int Parse(string? text) => text is ['#', .. var digits] && int.TryParse(digits, CultureInfo.InvariantCulture, out int number) ? number : throw new JsonException();
+}
+
+public sealed class ScaleConverter : JsonConverter<Scale>
+{
+    public static Scale Read(ref JsonReader reader) => (Scale)DayNumberConverter.Parse(reader.GetString());
+
+    public static void Write(ref JsonWriter writer, Scale value) => writer.WriteString($"#{(int)value}");
+
+    public override Scale Read(ref StjReader reader, Type typeToConvert, JsonSerializerOptions options) => (Scale)DayNumberConverter.Parse(reader.GetString());
+
+    public override void Write(StjWriter writer, Scale value, JsonSerializerOptions options) => writer.WriteStringValue($"#{(int)value}");
+}

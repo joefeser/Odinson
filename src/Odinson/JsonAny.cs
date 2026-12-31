@@ -8,19 +8,19 @@ namespace Odinson;
 /// It is the value's own piece of JSON. A property or an item is found by reading that piece from its start, so keep the
 /// ones that you need again. The default is no value at all: its <see cref="Kind"/> is undefined.
 /// </remarks>
-public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValue>
+public readonly partial struct JsonAny : IJson<JsonAny>, IEquatable<JsonAny>
 {
     // Exactly one value, without white space around it.
     private readonly ReadOnlyMemory<byte> _json;
 
-    private JsonValue(ReadOnlyMemory<byte> json) => _json = json;
+    private JsonAny(ReadOnlyMemory<byte> json) => _json = json;
 
     /// <summary>What kind of value this is.</summary>
     public JsonValueKind Kind => new JsonReader(_json.Span).PeekValueKind();
 
     /// <summary>The items of an array.</summary>
     /// <exception cref="JsonException">This is not an array.</exception>
-    public IEnumerable<JsonValue> Items
+    public IEnumerable<JsonAny> Items
     {
         get
         {
@@ -31,7 +31,7 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
 
     /// <summary>The properties of an object, in the order of the document.</summary>
     /// <exception cref="JsonException">This is not an object.</exception>
-    public IEnumerable<KeyValuePair<string, JsonValue>> Properties
+    public IEnumerable<KeyValuePair<string, JsonAny>> Properties
     {
         get
         {
@@ -43,20 +43,20 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
     /// <summary>The property with this name.</summary>
     /// <exception cref="JsonException">This is not an object.</exception>
     /// <exception cref="KeyNotFoundException">There is no such property.</exception>
-    public JsonValue this[string name] => TryGetProperty(name, out JsonValue value)
+    public JsonAny this[string name] => TryGetProperty(name, out JsonAny value)
         ? value
         : throw new KeyNotFoundException($"The object has no property '{name}'.");
 
     /// <summary>The item at this place.</summary>
     /// <exception cref="JsonException">This is not an array.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The array has no such place.</exception>
-    public JsonValue this[int index]
+    public JsonAny this[int index]
     {
         get
         {
             int left = index;
             int position = 0;
-            while (TryTakeItem(ref position, out JsonValue item))
+            while (TryTakeItem(ref position, out JsonAny item))
             {
                 if (left-- == 0)
                     return item;
@@ -68,7 +68,7 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
 
     /// <summary>Finds a property. Of several with the same name it is the last one.</summary>
     /// <exception cref="JsonException">This is not an object.</exception>
-    public bool TryGetProperty(string name, out JsonValue value)
+    public bool TryGetProperty(string name, out JsonAny value)
     {
         ArgumentNullException.ThrowIfNull(name);
         ReadOnlySpan<byte> wanted = Encoding.UTF8.GetBytes(name);
@@ -81,7 +81,7 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
             if (!(position == 0 ? reader.EnterObject() : reader.NextProperty()))
                 return isFound;
             bool isWanted = reader.GetPropertyName().SequenceEqual(wanted);
-            JsonValue property = Take(ref reader, out position);
+            JsonAny property = Take(ref reader, out position);
             if (!isWanted)
                 continue;
             value = property;
@@ -127,10 +127,10 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
         where T : IJson<T> => new JsonReader(_json.Span).GetValue<T>();
 
     /// <summary>Whether both are written with the same JSON, white space inside them included.</summary>
-    public bool Equals(JsonValue other) => _json.Span.SequenceEqual(other._json.Span);
+    public bool Equals(JsonAny other) => _json.Span.SequenceEqual(other._json.Span);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is JsonValue other && Equals(other);
+    public override bool Equals(object? obj) => obj is JsonAny other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -143,22 +143,22 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
     /// <summary>The text of a string, and the JSON of everything else as it stood in the document.</summary>
     public override string ToString() => Kind == JsonValueKind.String ? GetString()! : Encoding.UTF8.GetString(_json.Span);
 
-    private IEnumerable<JsonValue> EnumerateItems()
+    private IEnumerable<JsonAny> EnumerateItems()
     {
         int position = 0;
-        while (TryTakeItem(ref position, out JsonValue item))
+        while (TryTakeItem(ref position, out JsonAny item))
             yield return item;
     }
 
-    private IEnumerable<KeyValuePair<string, JsonValue>> EnumerateProperties()
+    private IEnumerable<KeyValuePair<string, JsonAny>> EnumerateProperties()
     {
         int position = 0;
-        while (TryTakeProperty(ref position, out KeyValuePair<string, JsonValue> property))
+        while (TryTakeProperty(ref position, out KeyValuePair<string, JsonAny> property))
             yield return property;
     }
 
     // The position is behind the item before, or 0 to begin.
-    private bool TryTakeItem(ref int position, out JsonValue item)
+    private bool TryTakeItem(ref int position, out JsonAny item)
     {
         JsonReader reader = Continue(position);
         bool any = position == 0 ? reader.EnterArray() : reader.NextItem();
@@ -166,7 +166,7 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
         return any;
     }
 
-    private bool TryTakeProperty(ref int position, out KeyValuePair<string, JsonValue> property)
+    private bool TryTakeProperty(ref int position, out KeyValuePair<string, JsonAny> property)
     {
         property = default;
         JsonReader reader = Continue(position);
@@ -179,11 +179,11 @@ public readonly partial struct JsonValue : IJson<JsonValue>, IEquatable<JsonValu
 
     private JsonReader Continue(int position) => new(_json.Span, depth: position == 0 ? 0 : 1, position);
 
-    private JsonValue Take(ref JsonReader reader, out int position)
+    private JsonAny Take(ref JsonReader reader, out int position)
     {
         Range range = reader.ReadRange();
         reader.ThrowIfFailed();
         position = range.End.Value;
-        return new JsonValue(_json[range]);
+        return new JsonAny(_json[range]);
     }
 }

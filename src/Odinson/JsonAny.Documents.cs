@@ -6,48 +6,48 @@ using Odinson.Documents;
 namespace Odinson;
 
 // The methods that the generator gives every type with [Json], and the ones that make a value.
-public readonly partial struct JsonValue
+public readonly partial struct JsonAny
 {
     /// <summary>Reads one value, null too. After an error the result means nothing.</summary>
-    public static JsonValue ReadJson(ref JsonReader reader) => new(reader.ReadRaw().ToArray());
+    public static JsonAny ReadJson(ref JsonReader reader) => new(reader.ReadRaw().ToArray());
 
     /// <summary>Writes the value without white space.</summary>
     public void WriteJson(ref JsonWriter writer) => JsonCopy.Write(_json.Span, ref writer);
 
     /// <summary>Reads a value from JSON as UTF-8 bytes.</summary>
     [OverloadResolutionPriority(1)]
-    public static JsonValue FromJson(ReadOnlySpan<byte> utf8Json) => JsonSource.Read<JsonValue>(utf8Json);
+    public static JsonAny FromJson(ReadOnlySpan<byte> utf8Json) => JsonSource.Read<JsonAny>(utf8Json);
 
     /// <summary>Reads a value from JSON as UTF-8 bytes.</summary>
-    public static JsonValue FromJson(ReadOnlyMemory<byte> utf8Json) => JsonSource.Read<JsonValue>(utf8Json.Span);
+    public static JsonAny FromJson(ReadOnlyMemory<byte> utf8Json) => JsonSource.Read<JsonAny>(utf8Json.Span);
 
     /// <summary>Reads a value from JSON as UTF-8 bytes in segments.</summary>
-    public static JsonValue FromJson(in ReadOnlySequence<byte> utf8Json) => JsonSource.Read<JsonValue>(in utf8Json);
+    public static JsonAny FromJson(in ReadOnlySequence<byte> utf8Json) => JsonSource.Read<JsonAny>(in utf8Json);
 
     /// <summary>Reads a value from JSON text.</summary>
-    public static JsonValue FromJson(string json) => JsonSource.Read<JsonValue>(json);
+    public static JsonAny FromJson(string json) => JsonSource.Read<JsonAny>(json);
 
     /// <summary>Reads a value from a stream of JSON, to the stream's end.</summary>
-    public static JsonValue FromJson(Stream utf8Json) => JsonSource.Read<JsonValue>(utf8Json);
+    public static JsonAny FromJson(Stream utf8Json) => JsonSource.Read<JsonAny>(utf8Json);
 
     /// <summary>Reads a value from a stream of JSON, to the stream's end.</summary>
-    public static ValueTask<JsonValue> FromJsonAsync(Stream utf8Json, CancellationToken cancellationToken = default)
-        => JsonSource.ReadAsync<JsonValue>(utf8Json, cancellationToken);
+    public static ValueTask<JsonAny> FromJsonAsync(Stream utf8Json, CancellationToken cancellationToken = default)
+        => JsonSource.ReadAsync<JsonAny>(utf8Json, cancellationToken);
 
     /// <summary>Reads a value from a pipe of JSON, to the pipe's end.</summary>
-    public static ValueTask<JsonValue> FromJsonAsync(PipeReader utf8Json, CancellationToken cancellationToken = default)
-        => JsonSource.ReadAsync<JsonValue>(utf8Json, cancellationToken);
+    public static ValueTask<JsonAny> FromJsonAsync(PipeReader utf8Json, CancellationToken cancellationToken = default)
+        => JsonSource.ReadAsync<JsonAny>(utf8Json, cancellationToken);
 
     /// <summary>Reads an array of values from JSON as UTF-8 bytes.</summary>
-    public static JsonValue[]? FromJsonArray(ReadOnlySpan<byte> utf8Json) => JsonElements.ReadArray<JsonValue>(utf8Json);
+    public static JsonAny[]? FromJsonArray(ReadOnlySpan<byte> utf8Json) => JsonElements.ReadArray<JsonAny>(utf8Json);
 
     /// <summary>Reads a stream with an array of values, one value at a time.</summary>
-    public static IAsyncEnumerable<JsonValue> FromJsonArrayAsync(Stream utf8Json, CancellationToken cancellationToken = default)
-        => JsonElements.ReadArrayAsync<JsonValue>(utf8Json, cancellationToken);
+    public static IAsyncEnumerable<JsonAny> FromJsonArrayAsync(Stream utf8Json, CancellationToken cancellationToken = default)
+        => JsonElements.ReadArrayAsync<JsonAny>(utf8Json, cancellationToken);
 
     /// <summary>Reads a stream of JSON lines, one value at a time.</summary>
-    public static IAsyncEnumerable<JsonValue> FromJsonLinesAsync(Stream utf8Json, CancellationToken cancellationToken = default)
-        => JsonElements.ReadLinesAsync<JsonValue>(utf8Json, cancellationToken);
+    public static IAsyncEnumerable<JsonAny> FromJsonLinesAsync(Stream utf8Json, CancellationToken cancellationToken = default)
+        => JsonElements.ReadLinesAsync<JsonAny>(utf8Json, cancellationToken);
 
     /// <summary>Writes the value as JSON.</summary>
     public void WriteJson(IBufferWriter<byte> output) => JsonTarget.Write(this, output);
@@ -73,15 +73,15 @@ public readonly partial struct JsonValue
         => JsonTarget.WriteAsync(this, output, cancellationToken);
 
     /// <summary>Writes values as an array while they come.</summary>
-    public static ValueTask WriteJsonArrayAsync(Stream output, IAsyncEnumerable<JsonValue> values, CancellationToken cancellationToken = default)
-        => JsonElements.WriteArrayAsync<JsonValue>(output, values, cancellationToken);
+    public static ValueTask WriteJsonArrayAsync(Stream output, IAsyncEnumerable<JsonAny> values, CancellationToken cancellationToken = default)
+        => JsonElements.WriteArrayAsync<JsonAny>(output, values, cancellationToken);
 
     /// <summary>Writes values as JSON lines while they come.</summary>
-    public static ValueTask WriteJsonLinesAsync(Stream output, IAsyncEnumerable<JsonValue> values, CancellationToken cancellationToken = default)
-        => JsonElements.WriteLinesAsync<JsonValue>(output, values, cancellationToken);
+    public static ValueTask WriteJsonLinesAsync(Stream output, IAsyncEnumerable<JsonAny> values, CancellationToken cancellationToken = default)
+        => JsonElements.WriteLinesAsync<JsonAny>(output, values, cancellationToken);
 
     /// <summary>A string, or null.</summary>
-    public static JsonValue From(string? value)
+    public static JsonAny From(string? value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
@@ -90,7 +90,7 @@ public readonly partial struct JsonValue
     }
 
     /// <summary>True or false.</summary>
-    public static JsonValue From(bool value)
+    public static JsonAny From(bool value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
@@ -99,7 +99,7 @@ public readonly partial struct JsonValue
     }
 
     /// <summary>An integer.</summary>
-    public static JsonValue From(long value)
+    public static JsonAny From(long value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
@@ -108,7 +108,7 @@ public readonly partial struct JsonValue
     }
 
     /// <summary>An integer that is not negative.</summary>
-    public static JsonValue From(ulong value)
+    public static JsonAny From(ulong value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
@@ -118,7 +118,7 @@ public readonly partial struct JsonValue
 
     /// <summary>A number.</summary>
     /// <exception cref="ArgumentException">The number is NaN or infinite.</exception>
-    public static JsonValue From(double value)
+    public static JsonAny From(double value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
@@ -127,7 +127,7 @@ public readonly partial struct JsonValue
     }
 
     /// <summary>A number.</summary>
-    public static JsonValue From(decimal value)
+    public static JsonAny From(decimal value)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new JsonWriter(output);
@@ -136,7 +136,7 @@ public readonly partial struct JsonValue
     }
 
     /// <summary>A value of a type with [Json], or null.</summary>
-    public static JsonValue From<T>(T? value)
+    public static JsonAny From<T>(T? value)
         where T : IJson<T>
     {
         var output = new ArrayBufferWriter<byte>();
@@ -145,9 +145,9 @@ public readonly partial struct JsonValue
         return Finish(ref writer, output);
     }
 
-    private static JsonValue Finish(ref JsonWriter writer, ArrayBufferWriter<byte> output)
+    private static JsonAny Finish(ref JsonWriter writer, ArrayBufferWriter<byte> output)
     {
         writer.End();
-        return new JsonValue(output.WrittenSpan.ToArray());
+        return new JsonAny(output.WrittenSpan.ToArray());
     }
 }

@@ -14,7 +14,7 @@ internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol 
     public ValueModel? Read(ITypeSymbol converter, ITypeSymbol type)
     {
         if (IsForEnumNames(converter))
-            return ReadEnum(converter, type);
+            return ReadNullableEnum(converter, type);
         if (Accepts(converter, type))
             return Create(converter, type);
 
@@ -31,7 +31,16 @@ internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol 
         return null;
     }
 
-    private ValueModel? ReadEnum(ITypeSymbol converter, ITypeSymbol type)
+    // An enum by its names. Null if one of them can't be used.
+    public ValueModel? ReadEnum(string converter, INamedTypeSymbol type)
+    {
+        if (EnumReader.Read(type, out string? problem) is { } names)
+            return new ValueModel(ValueKind.NamedEnum, SymbolNames.Of(type), type.Name, CanBeNull: false) { Names = names };
+        Problem = (converter, problem!);
+        return null;
+    }
+
+    private ValueModel? ReadNullableEnum(ITypeSymbol converter, ITypeSymbol type)
     {
         ITypeSymbol value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;
         if (value is not INamedTypeSymbol { TypeKind: TypeKind.Enum } named || !IsFor(converter, value))
@@ -40,14 +49,8 @@ internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol 
             return null;
         }
 
-        if (EnumReader.Read(named, out string? problem) is not { } names)
-        {
-            Problem = (converter.Name, problem!);
-            return null;
-        }
-
-        var model = new ValueModel(ValueKind.NamedEnum, SymbolNames.Of(value), value.Name, CanBeNull: false) { Names = names };
-        return Same(value, type) ? model : NullableOf(model, type);
+        ValueModel? model = ReadEnum(converter.Name, named);
+        return model is null || Same(value, type) ? model : NullableOf(model, type);
     }
 
     private static ValueModel NullableOf(ValueModel value, ITypeSymbol type) =>

@@ -6,7 +6,7 @@ using Odinson.Documents;
 namespace Odinson.Tests.Generation;
 
 // Members that a type doesn't know. System.Text.Json says what is right, with a twin of each type that has JsonElement in the
-// place of JsonValue.
+// place of JsonAny.
 public sealed class ExtraMemberTests
 {
     public static TheoryData<string> Documents =>
@@ -41,7 +41,7 @@ public sealed class ExtraMemberTests
             {
                 foreach (string extra in new[] { "{}", """{"x":1}""", """{"x":1,"y":[2],"First":3}""" })
                 {
-                    var ours = new MayBeFirst { First = first, Second = second, Extra = JsonValue.FromJson(extra).Properties.ToDictionary() };
+                    var ours = new MayBeFirst { First = first, Second = second, Extra = JsonAny.FromJson(extra).Properties.ToDictionary() };
                     var theirs = new MayBeFirstTwin { First = first, Second = second, Extra = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(extra) };
                     Assert.Equal(JsonSerializer.Serialize(theirs), ours.ToJson());
                 }
@@ -114,7 +114,7 @@ public sealed partial class KeepsAll
     public int NeverWritten { get; set; }
 
     [JsonExtensionData, JsonPropertyOrder(-5), JsonPropertyName("unused")]
-    public Dictionary<string, JsonValue>? Extra { get; set; }
+    public Dictionary<string, JsonAny>? Extra { get; set; }
 
     [JsonPropertyName("Named")]
     public int Other { get; set; }
@@ -126,7 +126,7 @@ public sealed partial class KeepsWithConstructor(int a)
     public int A { get; } = a;
 
     [JsonExtensionData]
-    public IDictionary<string, JsonValue>? Extra { get; set; }
+    public IDictionary<string, JsonAny>? Extra { get; set; }
 }
 
 [Json]
@@ -135,7 +135,7 @@ public sealed partial class KeepsInit
     public required int A { get; init; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra { get; init; }
+    public Dictionary<string, JsonAny>? Extra { get; init; }
 }
 
 [Json]
@@ -144,31 +144,31 @@ public partial struct KeepsInStruct
     public int A { get; set; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra { get; set; }
+    public Dictionary<string, JsonAny>? Extra { get; set; }
 }
 
 [Json]
 public sealed partial class AddsToOwn
 {
-    public static Dictionary<string, JsonValue> Own { get; } = new() { ["n"] = JsonValue.From(1), ["x"] = JsonValue.From(1) };
+    public static Dictionary<string, JsonAny> Own { get; } = new() { ["n"] = JsonAny.From(1), ["x"] = JsonAny.From(1) };
 
     public int A { get; set; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue> Extra { get; set; } = new(Own);
+    public Dictionary<string, JsonAny> Extra { get; set; } = new(Own);
 }
 
 [Json]
 public sealed partial class KeepsOnly
 {
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra { get; set; }
+    public Dictionary<string, JsonAny>? Extra { get; set; }
 }
 
 public class HasExtra
 {
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra { get; set; }
+    public Dictionary<string, JsonAny>? Extra { get; set; }
 }
 
 [Json]
@@ -184,7 +184,7 @@ public sealed partial class MayBeFirst
     public int? First { get; set; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra { get; set; }
+    public Dictionary<string, JsonAny>? Extra { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Second { get; set; }
@@ -193,10 +193,10 @@ public sealed partial class MayBeFirst
 [Json]
 public sealed partial class SharesOwn
 {
-    public static Dictionary<string, JsonValue> Own { get; } = [];
+    public static Dictionary<string, JsonAny> Own { get; } = [];
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue> Extra { get; set; } = Own;
+    public Dictionary<string, JsonAny> Extra { get; set; } = Own;
 }
 
 [Json]
@@ -220,7 +220,7 @@ public sealed partial class FailsOnExtra
     public int A { get; set; }
 
     [JsonExtensionData]
-    public Dictionary<string, JsonValue>? Extra
+    public Dictionary<string, JsonAny>? Extra
     {
         get => null;
         set => throw new InvalidOperationException("This setter must not run.");

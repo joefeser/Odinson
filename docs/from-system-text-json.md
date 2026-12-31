@@ -50,12 +50,13 @@ True
 | `JsonSerializer.Serialize(utf8JsonWriter, order)` | `order.WriteJson(buffer)`, with the buffer that the writer had |
 | `JsonSerializerContext` and `[JsonSerializable]` | Nothing |
 | `class XConverter : JsonConverter<X>` | [A class with two static methods](usage.md#your-own-formats) |
-| `JsonElement`, `JsonDocument` | [`JsonValue`](usage.md#json-you-dont-know). There is nothing to dispose |
+| `JsonElement`, `JsonDocument` | [`JsonAny`](usage.md#json-you-dont-know). There is nothing to dispose |
 | `JsonNode`, to change a document | A `[Json]` type with `[JsonExtensionData]` |
 
 | Option | Odinson |
 | --- | --- |
-| `PropertyNamingPolicy` | `[Json(Naming = …)]` on the type |
+| `PropertyNamingPolicy` | `[Json(PropertyNamingPolicy = …)]` on the type |
+| `UseStringEnumConverter`, or a `JsonStringEnumConverter` in `Converters` | `[Json(UseStringEnumConverter = true)]` on the type |
 | `DefaultIgnoreCondition` | `[JsonIgnore(Condition = …)]` on the members |
 | `UnmappedMemberHandling` | `[JsonUnmappedMemberHandling]` on the type |
 | `IncludeFields` | `[JsonInclude]` on the fields |
