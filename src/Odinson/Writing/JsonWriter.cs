@@ -180,7 +180,7 @@ public ref struct JsonWriter
         PutByte((byte)'"');
         while (!text.IsEmpty && _error == JsonWriteError.None)
         {
-            int copied = CopySafe(text, _buffer[_position..]);
+            int copied = SafeText.Copy(text, _buffer[_position..]);
             _position += copied;
             text = text[copied..];
             if (text.IsEmpty)
@@ -308,20 +308,6 @@ public ref struct JsonWriter
         if (_error is not (JsonWriteError.None or JsonWriteError.BufferTooSmall))
             JsonWriteErrors.Throw(_error);
         return _error == JsonWriteError.None;
-    }
-
-    // Copies characters up to the first one that needs an escape or no longer fits.
-    private static int CopySafe(ReadOnlySpan<char> text, Span<byte> destination)
-    {
-        int limit = Math.Min(text.Length, destination.Length);
-        int i = 0;
-        while (i < limit && CharacterEscaper.IsSafe(text[i]))
-        {
-            destination[i] = (byte)text[i];
-            i++;
-        }
-
-        return i;
     }
 
     private int PutEscape(scoped ReadOnlySpan<char> text)
