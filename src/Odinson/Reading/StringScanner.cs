@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
@@ -17,10 +18,17 @@ internal static class StringScanner
     {
         traits = TextTraits.None;
         error = JsonError.None;
-        int position = start;
+        int position = FindStop(json, start, ref traits);
+        return (uint)position < (uint)json.Length && json[position] == '"' ? position : FindEndAfter(json, position, ref traits, out error);
+    }
+
+    // The same from a stop that is not a quote. Most strings have none, so this stays out of the way.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int FindEndAfter(ReadOnlySpan<byte> json, int position, ref TextTraits traits, out JsonError error)
+    {
+        error = JsonError.None;
         while (true)
         {
-            position = FindStop(json, position, ref traits);
             if (position == json.Length)
             {
                 error = JsonError.UnexpectedEnd;
@@ -44,7 +52,7 @@ internal static class StringScanner
             }
 
             traits |= TextTraits.Escaped;
-            position += length;
+            position = FindStop(json, position + length, ref traits);
         }
     }
 
@@ -80,6 +88,8 @@ internal static class StringScanner
         return FindStopByWords(json, position, all.ExtractMostSignificantBits() != 0, ref traits);
     }
 
+    // Inlined, because a short string ends within its first word or two.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FindStopByWords(ReadOnlySpan<byte> json, int position, bool isNonAscii, ref TextTraits traits)
     {
         ulong high = isNonAscii ? HighBits : 0;

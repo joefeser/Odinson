@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Odinson.Reading;
 
 namespace Odinson.Formats;
@@ -62,6 +63,7 @@ public static class JsonFormat
     }
 
     // The + of an offset is an escape in what Odinson and System.Text.Json write, so escapes are not rare here.
+    [SkipLocalsInit] // Only the bytes that TryUnescape has written are read.
     private static bool TryReadTime(ref JsonReader reader, out DateTime time, out TimeSpan? offset, out bool isUtc)
     {
         ReadOnlySpan<byte> raw = reader.ReadRawText(out bool isEscaped);
@@ -180,6 +182,7 @@ public static class JsonFormat
     }
 
     /// <summary>Puts bytes as Base64.</summary>
+    [SkipLocalsInit] // Only what the encoder has written is read.
     public static void PutBytes(ref JsonWriter writer, scoped ReadOnlySpan<byte> value)
     {
         // A piece of whole groups needs no padding, so the pieces join.

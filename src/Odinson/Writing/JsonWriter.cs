@@ -224,20 +224,27 @@ public ref struct JsonWriter
     public void PutString(scoped ReadOnlySpan<char> text)
     {
         PutByte((byte)'"');
+        int copied = SafeText.Copy(text, _buffer[_position..]);
+        _position += copied;
+        if (copied < text.Length)
+            PutRest(text[copied..]);
+        PutByte((byte)'"');
+    }
+
+    // The rest of a string from a character on that needs an escape or found no room.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void PutRest(scoped ReadOnlySpan<char> text)
+    {
         while (!text.IsEmpty && _error == JsonWriteError.None)
         {
-            int copied = SafeText.Copy(text, _buffer[_position..]);
-            _position += copied;
-            text = text[copied..];
-            if (text.IsEmpty)
-                break;
             if (CharacterEscaper.IsSafe(text[0]))
                 Reserve(_output is null ? 1 : text.Length);
             else
                 text = text[PutEscape(text)..];
+            int copied = SafeText.Copy(text, _buffer[_position..]);
+            _position += copied;
+            text = text[copied..];
         }
-
-        PutByte((byte)'"');
     }
 
     /// <summary>Puts a string or null.</summary>
@@ -254,28 +261,21 @@ public ref struct JsonWriter
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutSigned(long value)
     {
-        int length;
-        while (!Utf8Formatter.TryFormat(value, _buffer[_position..], out length))
-        {
-            if (!Grow(LongestNumber))
-                return;
-        }
-
-        _position += length;
+        // After Grow from the start, not in a loop: compilers move work out of a loop to before it, where every number pays.
+        if (Utf8Formatter.TryFormat(value, _buffer[_position..], out int length))
+            _position += length;
+        else if (Grow(LongestNumber))
+            PutSigned(value);
     }
 
     /// <summary>Puts an integer.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutUnsigned(ulong value)
     {
-        int length;
-        while (!Utf8Formatter.TryFormat(value, _buffer[_position..], out length))
-        {
-            if (!Grow(LongestNumber))
-                return;
-        }
-
-        _position += length;
+        if (Utf8Formatter.TryFormat(value, _buffer[_position..], out int length))
+            _position += length;
+        else if (Grow(LongestNumber))
+            PutUnsigned(value);
     }
 
     /// <summary>Puts a number of double precision.</summary>
@@ -288,14 +288,10 @@ public ref struct JsonWriter
             return;
         }
 
-        int length;
-        while (!Utf8Formatter.TryFormat(value, _buffer[_position..], out length))
-        {
-            if (!Grow(LongestNumber))
-                return;
-        }
-
-        _position += length;
+        if (Utf8Formatter.TryFormat(value, _buffer[_position..], out int length))
+            _position += length;
+        else if (Grow(LongestNumber))
+            PutDouble(value);
     }
 
     /// <summary>Puts a number of single precision.</summary>
@@ -308,14 +304,10 @@ public ref struct JsonWriter
             return;
         }
 
-        int length;
-        while (!Utf8Formatter.TryFormat(value, _buffer[_position..], out length))
-        {
-            if (!Grow(LongestNumber))
-                return;
-        }
-
-        _position += length;
+        if (Utf8Formatter.TryFormat(value, _buffer[_position..], out int length))
+            _position += length;
+        else if (Grow(LongestNumber))
+            PutSingle(value);
     }
 
     /// <summary>Puts a decimal number.</summary>
@@ -328,14 +320,10 @@ public ref struct JsonWriter
             return;
         }
 
-        int length;
-        while (!Utf8Formatter.TryFormat(value, _buffer[_position..], out length))
-        {
-            if (!Grow(LongestNumber))
-                return;
-        }
-
-        _position += length;
+        if (Utf8Formatter.TryFormat(value, _buffer[_position..], out int length))
+            _position += length;
+        else if (Grow(LongestNumber))
+            PutDecimal(value);
     }
 
     /// <summary>Puts true or false.</summary>

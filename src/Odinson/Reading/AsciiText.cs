@@ -36,7 +36,23 @@ internal static class AsciiText
             return;
         }
 
-        for (int i = 0; i < length; i++)
-            destination[i] = (char)bytes[i];
+        if (length >= sizeof(uint))
+        {
+            // The first four and the last four, widened together.
+            int second = length - sizeof(uint);
+            Vector128<uint> both = Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<uint>(ref source))
+                .WithElement(1, Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref source, second)));
+            Vector128<ulong> characters = Vector128.WidenLower(both.AsByte()).AsUInt64();
+            Unsafe.WriteUnaligned(ref Unsafe.As<ushort, byte>(ref target), characters.GetElement(0));
+            Unsafe.WriteUnaligned(ref Unsafe.As<ushort, byte>(ref Unsafe.Add(ref target, second)), characters.GetElement(1));
+            return;
+        }
+
+        if (length == 0)
+            return;
+        // The first, the middle and the last of one to three are all of them.
+        target = source;
+        Unsafe.Add(ref target, length >> 1) = Unsafe.Add(ref source, length >> 1);
+        Unsafe.Add(ref target, length - 1) = Unsafe.Add(ref source, length - 1);
     }
 }
