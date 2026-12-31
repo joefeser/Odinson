@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Unicode;
@@ -12,6 +13,7 @@ internal static class TextDecoder
     private const int StackLimit = 256;
 
     // False if the bytes are not valid UTF-8 or an escape is half of a surrogate pair.
+    [SkipLocalsInit] // Only the characters that TryDecode has written are read.
     public static bool TryGetString(ReadOnlySpan<byte> raw, TextTraits traits, out string text)
     {
         if (traits == TextTraits.None)
