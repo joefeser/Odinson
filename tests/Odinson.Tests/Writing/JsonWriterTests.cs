@@ -12,11 +12,15 @@ public class JsonWriterTests
     public void EveryCharacterIsWrittenAsTheReferenceWritesIt()
     {
         for (int character = 0; character <= char.MaxValue; character++)
-            AssertText($"a{(char)character}b");
+        {
+            // Up to three characters one by one, up to seven as two halves, up to fifteen as two halves, and more in a loop.
+            foreach (int length in (int[])[1, 3, 7, 8])
+                AssertText($"{new string('a', length)}{(char)character}{new string('b', length)}");
+        }
     }
 
-    // Characters are copied eight at a time, and the last eight may overlap those before. Among these are the ones next to
-    // an unsafe one, and some whose lower byte is a safe character.
+    // Characters are copied four, eight or sixteen at a time, and the last ones may overlap those before. Among these are the
+    // ones next to an unsafe one, and some whose lower byte is a safe character.
     [Fact]
     public void ACharacterIsWrittenAsTheReferenceWritesItAtEveryPlace()
     {
@@ -73,6 +77,19 @@ public class JsonWriterTests
             int bits = random.Next(1, 40);
             var value = new decimal((int)random.NextInt64(1L << Math.Min(bits, 32)), bits > 32 ? random.Next(3) : 0, bits == 39 ? 1 : 0, random.Next(2) == 0, (byte)random.Next(29));
             AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+        }
+
+        // Every number of digits and of places, and a buffer with room for just that.
+        foreach (uint digits in (uint[])[1, 10, 12, 123, 1234, 12345, 123456, 1234567, 12345678, 123456789, uint.MaxValue])
+        {
+            for (byte scale = 0; scale <= 28; scale++)
+            {
+                foreach (bool isNegative in (bool[])[false, true])
+                {
+                    var value = new decimal((int)digits, 0, 0, isNegative, scale);
+                    AssertWritten(JsonSerializer.SerializeToUtf8Bytes(value), (ref JsonWriter writer) => writer.WriteNumber(value));
+                }
+            }
         }
 
         double[] doubles = [0, -0.0, 1, 0.1, 1e21, 1e-7, 1e15, 1e16, double.MaxValue, double.Epsilon, double.MinValue, 123456789.125];

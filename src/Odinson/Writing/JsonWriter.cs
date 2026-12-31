@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -316,10 +317,9 @@ public ref struct JsonWriter
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutDecimal(decimal value)
     {
-        Span<byte> text = stackalloc byte[ShortDecimalFormatter.MaxLength];
-        if (ShortDecimalFormatter.TryFormat(value, text, out int start))
+        if (ShortDecimalFormatter.TryFormat(value, out ulong text, out int shortLength))
         {
-            PutRaw(text[start..]);
+            PutShort(text, shortLength);
             return;
         }
 
@@ -357,10 +357,32 @@ public ref struct JsonWriter
         return _error == JsonWriteError.None;
     }
 
+    // Up to eight bytes, the first of them in the lowest byte of text.
+    private void PutShort(ulong text, int length)
+    {
+        if (BinaryPrimitives.TryWriteUInt64LittleEndian(_buffer[_position..], text))
+        {
+            _position += length;
+            return;
+        }
+
+        Span<byte> bytes = stackalloc byte[sizeof(ulong)];
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes, text);
+        PutRaw(bytes[..length]);
+    }
+
     private int PutEscape(scoped ReadOnlySpan<char> text)
     {
+        int read, length;
+        if (_buffer.Length - _position >= CharacterEscaper.MaxLength)
+        {
+            read = CharacterEscaper.Escape(text, _buffer[_position..], out length);
+            _position += length;
+            return read;
+        }
+
         Span<byte> escape = stackalloc byte[CharacterEscaper.MaxLength];
-        int read = CharacterEscaper.Escape(text, escape, out int length);
+        read = CharacterEscaper.Escape(text, escape, out length);
         PutRaw(escape[..length]);
         return read;
     }
