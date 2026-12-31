@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Odinson.Writing;
 
 namespace Odinson;
@@ -333,6 +334,8 @@ public ref struct JsonWriter
 
     private bool Reserve(int length) => _buffer.Length - _position >= length || Grow(length);
 
+    // Rare, so its code stays out of the methods that write.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private bool Grow(int length)
     {
         if (_error != JsonWriteError.None)
