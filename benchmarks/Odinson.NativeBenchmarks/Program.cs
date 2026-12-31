@@ -1,0 +1,57 @@
+using System.Diagnostics;
+
+namespace Odinson.Benchmarks;
+
+// Runs one operation a given number of times as Native AOT, for perf to count, and prints the best time of several rounds.
+internal static class Program
+{
+    private const int Rounds = 5;
+
+    public static int Main(string[] args)
+    {
+        if (args is not [var name, var count] || !int.TryParse(count, out int times) || Find(name) is not { } run)
+        {
+            Console.Error.WriteLine("Usage: Odinson.NativeBenchmarks <operation> <times>");
+            return 1;
+        }
+
+        // Once before counting, for what is created at the first use.
+        run();
+        TimeSpan best = TimeSpan.MaxValue;
+        using (new PerfControl(Environment.GetEnvironmentVariable("PERF_COMMANDS"), Environment.GetEnvironmentVariable("PERF_ANSWERS")))
+        {
+            for (int round = 0; round < Rounds; round++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                for (int i = 0; i < times; i++)
+                    run();
+                TimeSpan time = Stopwatch.GetElapsedTime(start);
+                best = time < best ? time : best;
+            }
+        }
+
+        Console.WriteLine($"{name} {best.TotalNanoseconds / times:F1} ns");
+        return 0;
+    }
+
+    private static Action? Find(string name)
+    {
+        var operations = new Operations();
+        return name switch
+        {
+            nameof(Operations.ReadEventSystemTextJson) => () => operations.ReadEventSystemTextJson(),
+            nameof(Operations.ReadEventOdinson) => () => operations.ReadEventOdinson(),
+            nameof(Operations.ReadOrderSystemTextJson) => () => operations.ReadOrderSystemTextJson(),
+            nameof(Operations.ReadOrderOdinson) => () => operations.ReadOrderOdinson(),
+            nameof(Operations.ReadCatalogSystemTextJson) => () => operations.ReadCatalogSystemTextJson(),
+            nameof(Operations.ReadCatalogOdinson) => () => operations.ReadCatalogOdinson(),
+            nameof(Operations.WriteEventSystemTextJson) => () => operations.WriteEventSystemTextJson(),
+            nameof(Operations.WriteEventOdinson) => () => operations.WriteEventOdinson(),
+            nameof(Operations.WriteOrderSystemTextJson) => () => operations.WriteOrderSystemTextJson(),
+            nameof(Operations.WriteOrderOdinson) => () => operations.WriteOrderOdinson(),
+            nameof(Operations.WriteCatalogSystemTextJson) => () => operations.WriteCatalogSystemTextJson(),
+            nameof(Operations.WriteCatalogOdinson) => () => operations.WriteCatalogOdinson(),
+            _ => null,
+        };
+    }
+}

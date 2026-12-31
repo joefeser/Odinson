@@ -1,83 +1,51 @@
-using System.Buffers;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Jobs;
 
 namespace Odinson.Benchmarks;
 
-/// <summary>Reads each document from UTF-8 bytes and writes it to a buffer that is used again.</summary>
+/// <summary>Times and allocations as Native AOT, where nothing depends on how far the JIT has come.</summary>
+[SimpleJob(RuntimeMoniker.NativeAot10_0)]
 [MemoryDiagnoser]
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
 public class JsonBenchmarks
 {
-    private readonly byte[] _event = Documents.Event.ToJsonUtf8Bytes();
-    private readonly byte[] _order = Documents.Order.ToJsonUtf8Bytes();
-    private readonly byte[] _catalog = Documents.Catalog.ToJsonUtf8Bytes();
-    private readonly ArrayBufferWriter<byte> _output = new(1 << 21);
-    private Utf8JsonWriter _writer = null!;
-
-    [GlobalSetup]
-    public void Setup() => _writer = new Utf8JsonWriter(_output);
+    private readonly Operations _operations = new();
 
     [Benchmark(Baseline = true), BenchmarkCategory("Read event")]
-    public Event? ReadEventSystemTextJson() => JsonSerializer.Deserialize(_event, DocumentContext.Default.Event);
+    public Event? ReadEventSystemTextJson() => _operations.ReadEventSystemTextJson();
 
     [Benchmark, BenchmarkCategory("Read event")]
-    public Event? ReadEventOdinson() => Event.FromJson(_event);
+    public Event? ReadEventOdinson() => _operations.ReadEventOdinson();
 
     [Benchmark(Baseline = true), BenchmarkCategory("Read order")]
-    public Order? ReadOrderSystemTextJson() => JsonSerializer.Deserialize(_order, DocumentContext.Default.Order);
+    public Order? ReadOrderSystemTextJson() => _operations.ReadOrderSystemTextJson();
 
     [Benchmark, BenchmarkCategory("Read order")]
-    public Order? ReadOrderOdinson() => Order.FromJson(_order);
+    public Order? ReadOrderOdinson() => _operations.ReadOrderOdinson();
 
     [Benchmark(Baseline = true), BenchmarkCategory("Read catalog")]
-    public Catalog? ReadCatalogSystemTextJson() => JsonSerializer.Deserialize(_catalog, DocumentContext.Default.Catalog);
+    public Catalog? ReadCatalogSystemTextJson() => _operations.ReadCatalogSystemTextJson();
 
     [Benchmark, BenchmarkCategory("Read catalog")]
-    public Catalog? ReadCatalogOdinson() => Catalog.FromJson(_catalog);
+    public Catalog? ReadCatalogOdinson() => _operations.ReadCatalogOdinson();
 
     [Benchmark(Baseline = true), BenchmarkCategory("Write event")]
-    public int WriteEventSystemTextJson() => Write(Documents.Event, DocumentContext.Default.Event);
+    public int WriteEventSystemTextJson() => _operations.WriteEventSystemTextJson();
 
     [Benchmark, BenchmarkCategory("Write event")]
-    public int WriteEventOdinson()
-    {
-        _output.ResetWrittenCount();
-        Documents.Event.WriteJson(_output);
-        return _output.WrittenCount;
-    }
+    public int WriteEventOdinson() => _operations.WriteEventOdinson();
 
     [Benchmark(Baseline = true), BenchmarkCategory("Write order")]
-    public int WriteOrderSystemTextJson() => Write(Documents.Order, DocumentContext.Default.Order);
+    public int WriteOrderSystemTextJson() => _operations.WriteOrderSystemTextJson();
 
     [Benchmark, BenchmarkCategory("Write order")]
-    public int WriteOrderOdinson()
-    {
-        _output.ResetWrittenCount();
-        Documents.Order.WriteJson(_output);
-        return _output.WrittenCount;
-    }
+    public int WriteOrderOdinson() => _operations.WriteOrderOdinson();
 
     [Benchmark(Baseline = true), BenchmarkCategory("Write catalog")]
-    public int WriteCatalogSystemTextJson() => Write(Documents.Catalog, DocumentContext.Default.Catalog);
+    public int WriteCatalogSystemTextJson() => _operations.WriteCatalogSystemTextJson();
 
     [Benchmark, BenchmarkCategory("Write catalog")]
-    public int WriteCatalogOdinson()
-    {
-        _output.ResetWrittenCount();
-        Documents.Catalog.WriteJson(_output);
-        return _output.WrittenCount;
-    }
-
-    private int Write<T>(T value, JsonTypeInfo<T> type)
-    {
-        _output.ResetWrittenCount();
-        _writer.Reset();
-        JsonSerializer.Serialize(_writer, value, type);
-        _writer.Flush();
-        return _output.WrittenCount;
-    }
+    public int WriteCatalogOdinson() => _operations.WriteCatalogOdinson();
 }

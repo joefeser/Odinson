@@ -1,26 +1,24 @@
 #!/usr/bin/env bash
-# Counts the instructions of each benchmark with Linux perf, as the difference of a short and a long run. Unlike time,
-# the result hardly depends on what else the machine does. DOTNET_ROLL_FORWARD=LatestMajor uses the newest .NET.
-# On processors with two kinds of cores: EVENT=cpu_core/instructions/u taskset -c <fast cores> ...
+# Publishes the benchmarks as Native AOT, counts the instructions of each operation with Linux perf, and prints its best
+# time. Unlike time, the count hardly depends on what else the machine does.
+#   EVENT=cpu_core/instructions/u   on processors with two kinds of cores, together with taskset -c <fast cores>
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/Odinson.Benchmarks"
-dotnet build -c Release -v q -nologo >&2
-export DOTNET_TieredPGO=0 DOTNET_TieredCompilation=0
-result="$(mktemp)"
-trap 'rm -f "$result"' EXIT
+cd "$(dirname "${BASH_SOURCE[0]}")/Odinson.NativeBenchmarks"
+rounds=5
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+dotnet publish -c Release -o "$work/program" -v q -nologo --use-current-runtime >&2
+export PERF_COMMANDS="$work/commands" PERF_ANSWERS="$work/answers"
+mkfifo "$PERF_COMMANDS" "$PERF_ANSWERS"
 
-count() {
-  perf stat -x, -e "${EVENT:-instructions:u}" -o "$result" dotnet bin/Release/net10.0/Odinson.Benchmarks.dll repeat "$1" "$2" > /dev/null
-  awk -F, '$1 ~ /^[0-9]+$/ { sum += $1 } END { print sum }' "$result"
-}
-
-for size in Event:200000 Order:20000 Catalog:20; do
+for size in Event:1000000 Order:20000 Catalog:20; do
   for direction in Read Write; do
     for library in SystemTextJson Odinson; do
       name="$direction${size%%:*}$library" times="${size##*:}"
-      few=$(count "$name" "$times")
-      many=$(count "$name" $((times * 4)))
-      printf '%-28s %14d\n' "$name" $(((many - few) / (times * 3)))
+      printed=$(perf stat -x, -e "${EVENT:-instructions:u}" -D -1 --control "fifo:$PERF_COMMANDS,$PERF_ANSWERS" \
+        -o "$work/result" "$work/program/Odinson.NativeBenchmarks" "$name" "$times" 2> /dev/null | grep "^$name ")
+      awk -F, -v name="$name" -v runs=$((times * rounds)) -v time="${printed#* }" \
+        '$1 ~ /^[0-9]+$/ { sum += $1 } END { printf "%-28s %12d instructions   %s\n", name, sum / runs, time }' "$work/result"
     done
   done
 done

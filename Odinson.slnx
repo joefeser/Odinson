@@ -8,5 +8,6 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Odinson.Benchmarks/Odinson.Benchmarks.csproj" />
+    <Project Path="benchmarks/Odinson.NativeBenchmarks/Odinson.NativeBenchmarks.csproj" />
   </Folder>
 </Solution>
