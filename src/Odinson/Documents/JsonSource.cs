@@ -18,7 +18,8 @@ public static class JsonSource
         where T : IJson<T>
     {
         var reader = new JsonReader(utf8Json);
-        T? value = ReadValue<T>(ref reader);
+        // As in ReadValue, but a call less: compilers then make one function of a small type's whole read.
+        T? value = default(T) is null && reader.TryReadNull() ? default : T.ReadJson(ref reader);
         reader.End();
         return value;
     }

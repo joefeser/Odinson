@@ -275,7 +275,12 @@ public ref struct JsonReader
 
     /// <summary>Checks that the document ends here, and throws the first error if there was one.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void End() => EndInside(default);
+    public void End()
+    {
+        if (Peek() >= 0)
+            Fail(JsonError.DataAfterValue);
+        ThrowIfFailed();
+    }
 
     // The same for a value that begins somewhere in a longer document.
     internal void EndInside(JsonOrigin origin)
