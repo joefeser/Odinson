@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Odinson/Odinson.csproj" />
+    <Project Path="src/Odinson.Generator/Odinson.Generator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Odinson.Tests/Odinson.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Odinson.Benchmarks/Odinson.Benchmarks.csproj" />
+  </Folder>
+</Solution>
