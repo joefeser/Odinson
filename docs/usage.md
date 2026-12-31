@@ -17,7 +17,8 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Names](#names) · [Leaving members out](#leaving-members-out) ·
 [Constructors, required and init](#constructors-required-and-init) ·
 [Null and missing members](#null-and-missing-members) ·
-[Collections](#collections-and-dictionaries) · [Nested types](#nested-types-and-base-classes) ·
+[Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
+[Nested types](#nested-types-and-base-classes) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
 
@@ -463,13 +464,148 @@ What a member can be:
 | Collections | `T[]`, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>` |
 | Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string or an integer as the key |
 | Nullable values | `T?` of every value type here |
-| Your own | Types with `[Json]` |
+| Your own | Types with `[Json]`, and types with [a converter](#your-own-formats) |
 
 They nest as deep as you like: a `Dictionary<string, List<Item[]>>` is fine. For anything
 else the compiler reports [ODIN003](reference.md#compiler-messages).
 
 A collection needs a setter to be read. If a property only has `{ get; } = []`, it is written
 but not filled, and [ODIN009](reference.md#compiler-messages) tells you so.
+
+## Your own formats
+
+A converter reads and writes a type the way you want. It is a class with two static methods:
+
+```csharp
+using System.Net;
+using System.Text.Json.Serialization;
+using Odinson;
+
+Weather weather = Weather.FromJson("""{"Station":"10.0.0.1","Now":-3.5,"Low":null}""")!;
+Console.WriteLine(weather.Station.AddressFamily);
+Console.WriteLine(weather.Now.Degrees);
+Console.WriteLine(weather.ToJson());
+
+[Json]
+public partial record Weather(
+    [property: JsonConverter(typeof(AddressConverter))] IPAddress Station,
+    Celsius Now,
+    Celsius? Low);
+
+[JsonConverter(typeof(CelsiusConverter))]
+public readonly record struct Celsius(double Degrees);
+
+public static class CelsiusConverter
+{
+    public static Celsius Read(ref JsonReader reader) => new(reader.GetDouble());
+
+    public static void Write(ref JsonWriter writer, Celsius value) => writer.WriteNumber(value.Degrees);
+}
+
+public static class AddressConverter
+{
+    public static IPAddress? Read(ref JsonReader reader) =>
+        IPAddress.TryParse(reader.GetString(), out IPAddress? address) ? address : throw new FormatException("This is not an address.");
+
+    public static void Write(ref JsonWriter writer, IPAddress value) => writer.WriteString(value.ToString());
+}
+```
+
+```text
+InterNetwork
+-3.5
+{"Station":"10.0.0.1","Now":-3.5,"Low":null}
+```
+
+Put `[JsonConverter]` on your type, and it counts everywhere: in lists, in dictionaries and in
+every type with `[Json]`. Or put it on one member, for a type from another library or for a
+second format. The member's own comes first.
+
+You don't write commas, and `null` never reaches the converter of a class or of `Celsius?`.
+The generated code calls the two methods directly, so your format is as fast as a built-in
+one.
+
+### Objects and arrays
+
+`EnterObject` and `NextProperty` go through an object, `EnterArray` and `NextItem` through an
+array. Each says whether there is something to read:
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Odinson;
+
+Drawing drawing = Drawing.FromJson("""{"Path":{"closed":true,"xy":[0,0,3,4],"by":"me"}}""")!;
+Console.WriteLine(drawing.Path!.Points.Count);
+Console.WriteLine(drawing.ToJson());
+
+try
+{
+    Drawing.FromJson("""{"Path":{"xy":[0,0,3]}}""");
+}
+catch (JsonException error)
+{
+    Console.WriteLine(error.Message);
+}
+
+[Json]
+public partial record Drawing(Outline? Path);
+
+[JsonConverter(typeof(OutlineConverter))]
+public sealed record Outline(List<(int X, int Y)> Points, bool Closed);
+
+public static class OutlineConverter
+{
+    public static Outline Read(ref JsonReader reader)
+    {
+        List<(int, int)> points = [];
+        bool closed = false;
+        for (bool more = reader.EnterObject(); more; more = reader.NextProperty())
+        {
+            ReadOnlySpan<byte> name = reader.GetPropertyName();
+            if (name.SequenceEqual("xy"u8))
+            {
+                for (bool next = reader.EnterArray(); next; next = reader.NextItem())
+                {
+                    int x = reader.GetInt32();
+                    if (!reader.NextItem()) throw new JsonException("A point has two numbers.");
+                    points.Add((x, reader.GetInt32()));
+                }
+            }
+            else if (name.SequenceEqual("closed"u8)) closed = reader.GetBoolean();
+            else reader.SkipValue();
+        }
+        return new(points, closed);
+    }
+
+    public static void Write(ref JsonWriter writer, Outline value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("closed");
+        writer.WriteBoolean(value.Closed);
+        writer.WritePropertyName("xy");
+        writer.WriteStartArray();
+        foreach ((int x, int y) in value.Points)
+        {
+            writer.WriteNumber(x);
+            writer.WriteNumber(y);
+        }
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+}
+```
+
+```text
+2
+{"Path":{"closed":true,"xy":[0,0,3,4]}}
+A point has two numbers. Path: $.Path | LineNumber: 0 | BytePositionInLine: 8.
+```
+
+A converter must read exactly one value, so `SkipValue` what you don't need. Throw a
+`JsonException` for a value you can't use: Odinson adds where it was. For a value of a type
+with `[Json]`, call `reader.GetValue<Order>()` and `writer.WriteValue(order)`.
+[The reference](reference.md#in-a-converter) lists all methods.
 
 ## Nested types and base classes
 

@@ -161,7 +161,7 @@ public static class CelsiusConverter
 ```
 
 Put `[JsonConverter]` on the type, or on one property to change only that one. Objects,
-arrays and errors are in [the design](docs/design.md#converters).
+arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
 
 ## Coming
 

@@ -49,6 +49,7 @@ True
 | `JsonSerializer.SerializeAsync(stream, orders)` for a list or an `IAsyncEnumerable` | `Order.WriteJsonArrayAsync(stream, orders)`, with `orders.ToAsyncEnumerable()` for a list |
 | `JsonSerializer.Serialize(utf8JsonWriter, order)` | `order.WriteJson(buffer)`, with the buffer that the writer had |
 | `JsonSerializerContext` and `[JsonSerializable]` | Nothing |
+| `class XConverter : JsonConverter<X>` | [A class with two static methods](usage.md#your-own-formats) |
 
 | Option | Odinson |
 | --- | --- |
@@ -62,7 +63,7 @@ True
 ## What is different
 
 - **You mark types, so they must be yours.** For a type from another library, write your own
-  with the same members, or [a property that converts](reference.md#compiler-messages).
+  with the same members, or [a converter](usage.md#your-own-formats).
 - **A type is read and written as it is declared.** Generic methods that serialize any `T`,
   `object` members and types known only at run time stay with System.Text.Json.
 - **A single huge object needs more memory.** `FromJsonAsync` has the whole document in memory
@@ -75,7 +76,7 @@ True
 
 ## What isn't there yet
 
-Your own converters, enums by name, numbers in strings (`[JsonNumberHandling]`), free-form
+Enums by name, numbers in strings (`[JsonNumberHandling]`), free-form
 JSON (`JsonElement`, `JsonNode`), `[JsonExtensionData]` and polymorphism
 (`[JsonPolymorphic]`, `[JsonDerivedType]`). They are
 [planned in about this order](../README.md#coming). Until then a type that asks for one gets a

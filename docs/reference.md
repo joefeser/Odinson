@@ -67,13 +67,44 @@ System.Text.Json does it. The text is safe in HTML and any reader turns it back.
 `ReadJson` and `WriteJson(ref JsonWriter)` are what generated types call for each other. You
 don't need them.
 
+## In a converter
+
+[A converter](usage.md#your-own-formats) is a class or struct with these two methods, where `T`
+is the type of the member:
+
+```
+public static T Read(ref JsonReader reader)
+public static void Write(ref JsonWriter writer, T value)
+```
+
+| `JsonReader` | |
+| --- | --- |
+| `PeekValueKind()` | What comes next, without reading it |
+| `GetBoolean()`, `GetInt32()`, `GetInt64()`, `GetUInt64()`, `GetSingle()`, `GetDouble()`, `GetDecimal()` | One value of that type |
+| `GetString()` | A string, or null |
+| `TryGetNull()` | Reads `null` if it comes next, and says whether it did |
+| `EnterObject()`, `NextProperty()` | Whether the object has a first, and a next, property |
+| `GetPropertyName()` | The property's name in UTF-8. Its value comes next. Use the name before you read on |
+| `EnterArray()`, `NextItem()` | Whether the array has a first, and a next, element |
+| `GetValue<T>()` | A value of a type with `[Json]` |
+| `SkipValue()` | Passes over one value of any kind |
+
+| `JsonWriter` | |
+| --- | --- |
+| `WriteBoolean`, `WriteNumber`, `WriteString`, `WriteNull` | One value |
+| `WriteStartObject`, `WritePropertyName`, `WriteEndObject` | An object. After each name comes one value |
+| `WriteStartArray`, `WriteEndArray` | An array |
+| `WriteValue<T>(value)` | A value of a type with `[Json]` |
+
+The other public methods of both types are for the generated code.
+
 ## Compiler messages
 
 | | It means | What to do |
 | --- | --- | --- |
 | ODIN001 | The type with `[Json]`, or one around it, isn't `partial` | Add `partial` to the type that the message names |
 | ODIN002 | The type can't have `[Json]`: it is static, abstract, generic, a `ref struct`, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T` |
-| ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else leave the member out with `[JsonIgnore]`, and add a property of a [supported type](usage.md#collections-and-dictionaries) that converts |
+| ODIN003 | A member's type isn't supported | Mark that type with `[Json]` if it is yours. Else give the member [a converter](usage.md#your-own-formats) |
 | ODIN004 | An attribute isn't supported yet | Remove it. The message names it |
 | ODIN005 | There are several constructors, or none that is public | Mark one with `[JsonConstructor]`, or add one without parameters |
 | ODIN006 | A constructor parameter has no member with its name and type | Rename the parameter or the property, or give both the same type |
@@ -82,34 +113,4 @@ don't need them.
 | ODIN009 | Information, not an error: a collection without a setter is written, but not read | Add a setter or `init`. If it is meant to be so, `[JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]` ends the message |
 | ODIN010 | The project's C# is older than 13 | Set `<LangVersion>` to 13 or later, or remove it: .NET 10 projects have C# 14 |
 | ODIN011 | A `required` member has `[JsonIgnore]` | C# needs a value for it. Remove `required` or the attribute |
-
-A converting property, for a type that Odinson doesn't know:
-
-```csharp
-using System.Net;
-using System.Text.Json.Serialization;
-using Odinson;
-
-Server server = Server.FromJson("""{"Address":"10.0.0.1"}""")!;
-Console.WriteLine(server.Address!.AddressFamily);
-Console.WriteLine(server.ToJson());
-
-[Json]
-public partial class Server
-{
-    [JsonIgnore]
-    public IPAddress? Address { get; set; }
-
-    [JsonInclude, JsonPropertyName("Address")]
-    private string? AddressText
-    {
-        get => Address?.ToString();
-        set => Address = value is null ? null : IPAddress.Parse(value);
-    }
-}
-```
-
-```text
-InterNetwork
-{"Address":"10.0.0.1"}
-```
+| ODIN012 | The converter can't be used. The message says why | Give it [the two static methods](#in-a-converter), with exactly the type of the member |
