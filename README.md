@@ -125,6 +125,7 @@ program.
 | --- | --- |
 | You know your types when you build | You serialize types you only meet at run time |
 | JSON is on your hot path | You need its options, or something from the list of what is coming |
+| You want lower CPU use, or to pay less for infrastructure | JSON is a small part of the work your servers do |
 | You ship Native AOT, WebAssembly, or care about startup and size | It is already fast enough for you |
 
 It needs .NET 10 or later, and C# 13 or later. [The design](docs/design.md) says what
