@@ -21,14 +21,15 @@ public ref struct JsonKind
 
     /// <summary>Looks through the object that comes next, wherever the member stands in it. The reader stays where it is.</summary>
     /// <returns>The value as JSON without escapes, so a string is in quotes. Empty if there is none.</returns>
-    public static ReadOnlySpan<byte> Find(JsonReader reader, ReadOnlySpan<byte> name)
+    public static ReadOnlySpan<byte> Find(scoped ref JsonReader reader, scoped ReadOnlySpan<byte> name)
     {
         // An error ends the search. Reading the object finds it again.
-        for (bool more = reader.StartObject(); more; more = reader.NextMember())
+        JsonReader ahead = reader;
+        for (bool more = ahead.StartObject(); more; more = ahead.NextMember())
         {
-            if (reader.ReadName().SequenceEqual(name))
-                return Unescape(reader.ReadRaw());
-            reader.Skip();
+            if (ahead.ReadName().SequenceEqual(name))
+                return Unescape(ahead.ReadRaw());
+            ahead.Skip();
         }
 
         return default;

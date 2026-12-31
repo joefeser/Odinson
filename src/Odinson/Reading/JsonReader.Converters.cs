@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Odinson.Documents;
+using Odinson.Formats;
 using Odinson.Reading;
 
 namespace Odinson;
@@ -160,7 +161,7 @@ public ref partial struct JsonReader
     public JsonConverterCall StartConverter()
     {
         Peek();
-        var call = new JsonConverterCall(_position, _floor);
+        var call = new JsonConverterCall(_floor, _position);
         _floor = _depth;
         return call;
     }

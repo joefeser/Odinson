@@ -22,8 +22,8 @@ internal sealed class ConverterBodies(CodeWriter code) : IValueBodies
 
     public void EmitWrite(ValueModel value)
     {
-        code.Line("int outer = writer.StartConverter();");
+        code.Line("var call = writer.StartConverter();");
         code.Line($"{value.Converter}.Write(ref writer, values);");
-        code.Line("writer.EndConverter(outer);");
+        code.Line("writer.EndConverter(call);");
     }
 }

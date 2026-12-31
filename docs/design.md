@@ -219,3 +219,19 @@ need, and with its cost in code for each type next to it.
 
 A feature that a type doesn't ask for adds no code. The library's parts are separate
 static methods, so a program without `decimal` has no decimal parser.
+
+## Versions
+
+From 1.0.0 on, Odinson follows [semantic versioning](https://semver.org). Within a major
+version:
+
+- A program or library that was built with an older version runs with a newer one, without
+  building it again. That includes the generated code inside it, so the library's members
+  for generated code, which editors hide, stay too. A test compares all of them with
+  [a list](../tests/Odinson.Tests/Compatibility/PublicApi.txt).
+- The same input is accepted, and the same JSON is written. A fix for something that differs
+  from this page or from System.Text.Json's defaults is not a breaking change.
+- The words of exception messages can change in any version. The exception's type, `Path`,
+  `LineNumber` and `BytePositionInLine` don't.
+- Generated code can change in any version. New errors and warnings of the compiler are only
+  for code that didn't work.

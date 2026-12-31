@@ -39,7 +39,7 @@ internal sealed class ListedMethodEmitter(CodeWriter code, TypeModel type)
     private void EmitRead(DerivedTypesModel derived)
     {
         string expected = $"new {Kind}({Literals.Utf8(_memberName)})";
-        code.Line($"global::System.ReadOnlySpan<byte> kind = {Kind}.Find(reader, {Literals.Utf8(_memberName)});");
+        code.Line($"global::System.ReadOnlySpan<byte> kind = {Kind}.Find(ref reader, {Literals.Utf8(_memberName)});");
         foreach (DerivedTypeModel item in _types.Where(static item => item is { HasName: true, IsAbstract: false }))
         {
             code.Line($"if (global::System.MemoryExtensions.SequenceEqual(kind, {Literals.Utf8(item.Text is null ? Number(item) : $"\"{item.Text}\"")}))");

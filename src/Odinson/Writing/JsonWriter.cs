@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
+using Odinson.Formats;
 using Odinson.Writing;
 
 namespace Odinson;
@@ -155,21 +156,21 @@ public ref struct JsonWriter
 
     /// <summary>Comes before a converter's call. The result is for <see cref="EndConverter"/>.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public int StartConverter()
+    public JsonConverterCall StartConverter()
     {
-        int outer = _floor;
+        var call = new JsonConverterCall(_floor);
         _floor = _depth;
-        return outer;
+        return call;
     }
 
     /// <summary>Comes after a converter's call. Stops if it did not write exactly one value.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void EndConverter(int outer)
+    public void EndConverter(JsonConverterCall call)
     {
         // A comma is due after a whole value only.
         if (_depth != _floor || !_isCommaDue)
             Fail(WroteWrong());
-        _floor = outer;
+        _floor = call.Floor;
     }
 
     /// <summary>Puts bytes that are JSON already. A comma that belongs here is part of them.</summary>
