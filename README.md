@@ -39,21 +39,8 @@ for exactly the types you marked, and you can step into every line of it.
 JSON arrives as UTF-8. Odinson reads the bytes where they are and puts the values
 straight into your object, with no converters, metadata or lookups in between.
 
-Processor instructions for each operation, against System.Text.Json (STJ) with its source
-generator. Odinson needs 1.6 to 4.8 times fewer on Native AOT, and 1.2 to 3.8 times fewer
-on WebAssembly with NetWasm:
-
-| | Native AOT: STJ | Odinson | Fewer | NetWasm: STJ | Odinson | Fewer |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Read a tiny event | 2,736 | **567** | 4.8× | 6,339 | **1,670** | 3.8× |
-| Write it | 760 | **298** | 2.6× | 1,765 | **1,156** | 1.5× |
-| Read an order with eight lines | 87,234 | **41,802** | 2.1× | 192,982 | **104,079** | 1.9× |
-| Write it | 32,175 | **19,792** | 1.6× | 73,180 | **57,634** | 1.3× |
-| Read a thousand orders | 89.6 million | **43.3 million** | 2.1× | 193.9 million | **105.7 million** | 1.8× |
-| Write them | 31.8 million | **20.2 million** | 1.6× | 71.6 million | **58.0 million** | 1.2× |
-
-In time, Odinson is 1.5 to 6.1 times faster with Native AOT, on an Apple M1 and an Intel
-i7-7820HQ:
+Against System.Text.Json (STJ) with its source generator, Odinson is 1.5 to 6.1 times faster
+with Native AOT, on an Apple M1 and an Intel i7-7820HQ:
 
 | | Apple M1: STJ | Odinson | Faster | Intel i7: STJ | Odinson | Faster |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -92,12 +79,8 @@ adds 80 KB and 34 KB.
 - **Versions:** .NET 10.0.16 for Native AOT, [NetWasm](https://github.com/zion-sati/NetWasm)
   0.18.1 for WebAssembly, run in Wasmtime 50.0.1. System.Text.Json is the one that comes
   with each.
-- **Instructions:** counted on x64, from UTF-8 bytes to the object and from the object to a
-  buffer that is used again. Both programs are compiled for speed, NetWasm's at `-O3`.
-  Instructions are not time, but they hardly change from run to run.
-  [The benchmarks](benchmarks) are in this repository: `count-instructions.sh`,
-  `count-instructions-netwasm.sh`, and BenchmarkDotNet for times on your own machine.
-- **Times:** Native AOT on an Apple M1 and an Intel Core i7-7820HQ, both in a Linux virtual
+- **Times:** from UTF-8 bytes to the object and from the object to a buffer that is used
+  again. Native AOT on an Apple M1 and an Intel Core i7-7820HQ, both in a Linux virtual
   machine with nothing else running. The median of three runs, each of which gives its best
   round. The runs agree within 14%, except one on the M1 in which Odinson took 34 ns for
   writing the event, not 14.
