@@ -1,0 +1,111 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Odinson.Generator.Model;
+
+namespace Odinson.Generator.Analysis;
+
+// Says how a type stands in JSON, or that Odinson does not support it.
+internal static class ValueClassifier
+{
+    private static readonly Dictionary<SpecialType, ValueKind> SpecialTypes = new()
+    {
+        [SpecialType.System_Boolean] = ValueKind.Boolean,
+        [SpecialType.System_SByte] = ValueKind.SByte,
+        [SpecialType.System_Int16] = ValueKind.Int16,
+        [SpecialType.System_Int32] = ValueKind.Int32,
+        [SpecialType.System_Int64] = ValueKind.Int64,
+        [SpecialType.System_Byte] = ValueKind.Byte,
+        [SpecialType.System_UInt16] = ValueKind.UInt16,
+        [SpecialType.System_UInt32] = ValueKind.UInt32,
+        [SpecialType.System_UInt64] = ValueKind.UInt64,
+        [SpecialType.System_Single] = ValueKind.Single,
+        [SpecialType.System_Double] = ValueKind.Double,
+        [SpecialType.System_Decimal] = ValueKind.Decimal,
+        [SpecialType.System_String] = ValueKind.String,
+        [SpecialType.System_Char] = ValueKind.Char,
+        [SpecialType.System_DateTime] = ValueKind.DateTime,
+    };
+
+    private static readonly Dictionary<string, ValueKind> SystemTypes = new()
+    {
+        ["Guid"] = ValueKind.Guid,
+        ["DateTimeOffset"] = ValueKind.DateTimeOffset,
+        ["DateOnly"] = ValueKind.DateOnly,
+        ["TimeOnly"] = ValueKind.TimeOnly,
+        ["TimeSpan"] = ValueKind.TimeSpan,
+        ["Uri"] = ValueKind.Uri,
+        ["Version"] = ValueKind.Version,
+    };
+
+    private static readonly Dictionary<string, ValueKind> Collections = new()
+    {
+        ["List`1"] = ValueKind.List,
+        ["IList`1"] = ValueKind.List,
+        ["ICollection`1"] = ValueKind.List,
+        ["IEnumerable`1"] = ValueKind.List,
+        ["IReadOnlyList`1"] = ValueKind.List,
+        ["IReadOnlyCollection`1"] = ValueKind.List,
+        ["HashSet`1"] = ValueKind.Set,
+        ["ISet`1"] = ValueKind.Set,
+        ["IReadOnlySet`1"] = ValueKind.Set,
+        ["Dictionary`2"] = ValueKind.Dictionary,
+        ["IDictionary`2"] = ValueKind.Dictionary,
+        ["IReadOnlyDictionary`2"] = ValueKind.Dictionary,
+    };
+
+    // Null if the type is not supported.
+    public static ValueModel? Classify(ITypeSymbol type)
+    {
+        if (SpecialTypes.TryGetValue(type.SpecialType, out ValueKind special))
+            return Create(special, type);
+        if (type is IArrayTypeSymbol { IsSZArray: true } array)
+            return array.ElementType.SpecialType == SpecialType.System_Byte ? Create(ValueKind.Bytes, type) : WithElement(ValueKind.Array, type, array.ElementType);
+        if (type is not INamedTypeSymbol named)
+            return null;
+        if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            return WithElement(ValueKind.Nullable, type, named.TypeArguments[0]) is { } nullable ? nullable with { CanBeNull = true } : null;
+        if (HasJsonAttribute(named))
+            return Create(ValueKind.JsonType, type);
+        if (named.TypeKind == TypeKind.Enum)
+            return new JsonAttributes(named).Unsupported.Any() ? null : WithElement(ValueKind.Enum, type, named.EnumUnderlyingType!);
+
+        string space = named.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        if (space == "System" && SystemTypes.TryGetValue(named.Name, out ValueKind system) && !named.IsGenericType)
+            return Create(system, type);
+        if (space == "System.Collections.Generic" && Collections.TryGetValue(named.MetadataName, out ValueKind collection))
+            return collection == ValueKind.Dictionary ? CreateDictionary(named) : WithElement(collection, type, named.TypeArguments[0]);
+        return null;
+    }
+
+    public static bool HasJsonAttribute(ITypeSymbol type) =>
+        type.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == WellKnownNames.JsonAttribute);
+
+    private static ValueModel? CreateDictionary(INamedTypeSymbol type)
+    {
+        ValueModel? key = Classify(type.TypeArguments[0]);
+        if (key is null || key.Kind is not (ValueKind.String or (>= ValueKind.SByte and <= ValueKind.UInt64)))
+            return null;
+        return WithElement(ValueKind.Dictionary, type, type.TypeArguments[1]) is { } dictionary
+            ? dictionary with { Key = key, ReadableName = $"DictionaryOf{key.ReadableName}To{dictionary.Element!.ReadableName}" }
+            : null;
+    }
+
+    private static ValueModel? WithElement(ValueKind kind, ITypeSymbol type, ITypeSymbol elementType)
+    {
+        if (Classify(elementType) is not { } element)
+            return null;
+        string readable = kind switch
+        {
+            ValueKind.Array => $"ArrayOf{element.ReadableName}",
+            ValueKind.List => $"ListOf{element.ReadableName}",
+            ValueKind.Set => $"SetOf{element.ReadableName}",
+            ValueKind.Nullable => $"Nullable{element.ReadableName}",
+            _ => type.Name,
+        };
+        return Create(kind, type) with { Element = element, ReadableName = readable };
+    }
+
+    private static ValueModel Create(ValueKind kind, ITypeSymbol type) =>
+        new(kind, SymbolNames.Of(type), type.Name, CanBeNull: !type.IsValueType);
+}

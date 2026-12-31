@@ -19,6 +19,9 @@ public ref struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
+    // The members that an object lacks, for that error only.
+    private string? _missing;
+
     // Where the last string began, for an error that is found after reading it.
     private int _valueStart;
 
@@ -69,6 +72,30 @@ public ref struct JsonReader
         if (!TextDecoder.TryGetString(raw, traits, out string key))
             Fail(JsonError.InvalidText, start);
         return key;
+    }
+
+    /// <summary>Reads a member's name and its colon as an integer, as <see cref="ReadSigned"/> does.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public long ReadSignedKey(long maximum)
+    {
+        int start = _position;
+        ReadOnlySpan<byte> name = ReadName();
+        if (Utf8Parser.TryParse(name, out long key, out int length) && length == name.Length && key <= maximum && key >= -maximum - 1)
+            return key;
+        Fail(JsonError.InvalidValue, start);
+        return 0;
+    }
+
+    /// <summary>Reads a member's name and its colon as an integer, as <see cref="ReadUnsigned"/> does.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ulong ReadUnsignedKey(ulong maximum)
+    {
+        int start = _position;
+        ReadOnlySpan<byte> name = ReadName();
+        if (Utf8Parser.TryParse(name, out ulong key, out int length) && length == name.Length && key <= maximum)
+            return key;
+        Fail(JsonError.InvalidValue, start);
+        return 0;
     }
 
     /// <summary>Reads null if it stands here.</summary>
@@ -214,6 +241,31 @@ public ref struct JsonReader
         while (levels > 0);
     }
 
+    /// <summary>Stops at an object that lacks required members.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailMissing(params ReadOnlySpan<string?> names)
+    {
+        if (Failed)
+            return;
+        var present = new List<string>();
+        foreach (string? name in names)
+        {
+            if (name is not null)
+                present.Add(name);
+        }
+
+        _missing = string.Join(", ", present);
+        Fail(JsonError.MissingMembers);
+    }
+
+    /// <summary>Stops at a member that its type does not know.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void FailUnknown() => Fail(JsonError.UnknownMember);
+
+    /// <summary>Reads a string or null.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string? ReadStringOrNull() => TryReadNull() ? null : ReadString();
+
     /// <summary>Checks that the document ends here, and throws the first error if there was one.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void End()
@@ -228,7 +280,7 @@ public ref struct JsonReader
     public readonly void ThrowIfFailed()
     {
         if (Failed)
-            JsonErrors.Throw(_json, _error, _errorPosition);
+            JsonErrors.Throw(_json, _error, _errorPosition, _missing);
     }
 
     // The bytes that a string stands for, not checked to be UTF-8. For the types that are written as strings.

@@ -1,0 +1,33 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace Odinson.Generator.Analysis;
+
+// Writes a parameter's default value as code.
+internal static class DefaultValueFormatter
+{
+    public static string Format(IParameterSymbol parameter)
+    {
+        if (!parameter.HasExplicitDefaultValue || parameter.ExplicitDefaultValue is not { } value)
+            return "default!";
+
+        string literal = value switch
+        {
+            string text => SymbolDisplay.FormatLiteral(text, quote: true),
+            char character => SymbolDisplay.FormatLiteral(character, quote: true),
+            bool isTrue => isTrue ? "true" : "false",
+            double.NaN => "double.NaN",
+            double.PositiveInfinity => "double.PositiveInfinity",
+            double.NegativeInfinity => "double.NegativeInfinity",
+            double number => $"{number.ToString("R", CultureInfo.InvariantCulture)}d",
+            float.NaN => "float.NaN",
+            float.PositiveInfinity => "float.PositiveInfinity",
+            float.NegativeInfinity => "float.NegativeInfinity",
+            float number => $"{number.ToString("R", CultureInfo.InvariantCulture)}f",
+            decimal number => $"{number.ToString(CultureInfo.InvariantCulture)}m",
+            _ => string.Format(CultureInfo.InvariantCulture, "{0}", value),
+        };
+        return value is string or char or bool ? literal : $"({SymbolNames.Of(parameter.Type)})({literal})";
+    }
+}

@@ -14,4 +14,6 @@ internal enum JsonError
     InvalidNumber,
     NumberOutOfRange,
     InvalidValue,
+    UnknownMember,
+    MissingMembers,
 }

@@ -1,4 +1,4 @@
-using System.Text;
+using System;
 
 namespace Odinson.Writing;
 
@@ -37,11 +37,11 @@ internal static class CharacterEscaper
 
         if (text.Length > 1 && char.IsSurrogatePair(first, text[1]))
         {
-            length += WriteCodeUnit(text[1], destination[length..]);
+            length += WriteCodeUnit(text[1], destination.Slice(length));
             return 2;
         }
 
-        length = WriteCodeUnit((char)Rune.ReplacementChar.Value, destination);
+        length = WriteCodeUnit('\uFFFD', destination);
         return 1;
     }
 

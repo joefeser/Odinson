@@ -140,19 +140,24 @@ public ref struct JsonWriter
         _position += json.Length;
     }
 
-    /// <summary>Puts the start of an object or array, after a comma if a converter left one due.</summary>
+    /// <summary>Puts the start of an object or array, after a comma if a converter left one due. False after an
+    /// error: its content must not be written then, as objects that contain each other never end.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void PutStart(byte open)
+    public bool PutStart(byte open)
     {
+        // Without this, objects that contain each other would be visited again and again on the way back.
+        if (_error != JsonWriteError.None)
+            return false;
         BeginValue();
         if (_depth == MaxDepth)
         {
             Fail(JsonWriteError.TooDeep);
-            return;
+            return false;
         }
 
         _depth++;
         PutByte(open);
+        return true;
     }
 
     /// <summary>Puts the end of an object or array.</summary>
@@ -183,6 +188,16 @@ public ref struct JsonWriter
         }
 
         PutByte((byte)'"');
+    }
+
+    /// <summary>Puts a string or null.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void PutStringOrNull(string? text)
+    {
+        if (text is null)
+            PutRaw("null"u8);
+        else
+            PutString(text);
     }
 
     /// <summary>Puts an integer.</summary>

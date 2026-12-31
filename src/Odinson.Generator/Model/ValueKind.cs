@@ -1,0 +1,36 @@
+namespace Odinson.Generator.Model;
+
+// How a type stands in JSON.
+internal enum ValueKind
+{
+    Boolean,
+    SByte,
+    Int16,
+    Int32,
+    Int64,
+    Byte,
+    UInt16,
+    UInt32,
+    UInt64,
+    Single,
+    Double,
+    Decimal,
+    String,
+    Char,
+    Guid,
+    DateTime,
+    DateTimeOffset,
+    DateOnly,
+    TimeOnly,
+    TimeSpan,
+    Bytes,
+    Uri,
+    Version,
+    Enum,
+    Nullable,
+    JsonType,
+    Array,
+    List,
+    Set,
+    Dictionary,
+}

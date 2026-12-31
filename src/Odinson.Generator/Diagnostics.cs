@@ -1,0 +1,53 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+
+namespace Odinson.Generator;
+
+internal static class Diagnostics
+{
+    public static readonly DiagnosticDescriptor NotPartial = Error("ODIN001", "The type is not partial",
+        "'{0}' must be partial, so that Odinson can add its methods");
+
+    public static readonly DiagnosticDescriptor UnsupportedType = Error("ODIN002", "The type can't have [Json]",
+        "'{0}' can't have [Json]: {1}");
+
+    public static readonly DiagnosticDescriptor UnsupportedMember = Error("ODIN003", "The member's type is not supported",
+        "The type '{1}' of '{0}' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].");
+
+    public static readonly DiagnosticDescriptor UnsupportedAttribute = Error("ODIN004", "The attribute is not supported",
+        "[{1}] on '{0}' is not supported yet");
+
+    public static readonly DiagnosticDescriptor NoConstructor = Error("ODIN005", "No constructor to use",
+        "'{0}' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].");
+
+    public static readonly DiagnosticDescriptor UnboundParameter = Error("ODIN006", "The constructor's parameter has no member",
+        "The parameter '{1}' of the constructor of '{0}' has no member of the same name and type");
+
+    public static readonly DiagnosticDescriptor SameName = Error("ODIN007", "Two members have the same JSON name",
+        "Two members of '{0}' have the JSON name '{1}'");
+
+    public static readonly DiagnosticDescriptor NotAccessible = Error("ODIN008", "The member is not accessible",
+        "'{0}' has [JsonInclude], but Odinson's code can't access it");
+
+    public static readonly DiagnosticDescriptor NotFilled = new("ODIN009", "The member is not read",
+        "'{0}' has no setter, so it is written but not read. Give it one, or say so with [JsonIgnore].", "Odinson",
+        DiagnosticSeverity.Info, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor OldLanguage = Error("ODIN010", "The language version is too old",
+        "Odinson needs C# 13 or later");
+
+    public static readonly DiagnosticDescriptor RequiredIsIgnored = Error("ODIN011", "A required member is not read",
+        "'{0}' is required, so it can't be left out of what is read");
+
+    private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
+    {
+        NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
+        RequiredIsIgnored,
+    }.ToDictionary(static descriptor => descriptor.Id);
+
+    public static DiagnosticDescriptor Find(string id) => ById[id];
+
+    private static DiagnosticDescriptor Error(string id, string title, string message) =>
+        new(id, title, message, "Odinson", DiagnosticSeverity.Error, isEnabledByDefault: true);
+}

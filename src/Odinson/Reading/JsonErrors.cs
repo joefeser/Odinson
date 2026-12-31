@@ -9,16 +9,16 @@ internal static class JsonErrors
     private const byte LineFeed = (byte)'\n';
 
     [DoesNotReturn]
-    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position)
+    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, string? names)
     {
         ReadOnlySpan<byte> before = json[..position];
         string path = JsonPath.Find(before);
         long line = before.Count(LineFeed);
         long column = position - before.LastIndexOf(LineFeed) - 1;
-        throw new JsonException($"{Describe(error)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
+        throw new JsonException($"{Describe(error, names)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
     }
 
-    private static string Describe(JsonError error) => error switch
+    private static string Describe(JsonError error, string? names) => error switch
     {
         JsonError.UnexpectedEnd => "The JSON ends too early.",
         JsonError.UnexpectedByte => "The JSON has something else here than the type expects.",
@@ -30,6 +30,8 @@ internal static class JsonErrors
         JsonError.InvalidNumber => "This is not a number of the expected kind.",
         JsonError.NumberOutOfRange => "The number does not fit the type.",
         JsonError.InvalidValue => "The string does not have the form that the type needs.",
+        JsonError.UnknownMember => "The type has no member of this name.",
+        JsonError.MissingMembers => $"The object lacks required members: {names}.",
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

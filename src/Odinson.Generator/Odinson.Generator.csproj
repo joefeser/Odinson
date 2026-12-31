@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- RS1041 asks for netstandard2.0, which only the compiler on .NET Framework needs. Odinson requires the .NET 10 SDK,
+         and that one uses its own compiler on .NET, for msbuild.exe too. -->
+    <NoWarn>$(NoWarn);RS1041;RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
+    <Compile Include="../Odinson/Writing/CharacterEscaper.cs" Link="Shared/CharacterEscaper.cs" />
+  </ItemGroup>
+</Project>
