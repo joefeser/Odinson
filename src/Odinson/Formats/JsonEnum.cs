@@ -137,7 +137,8 @@ public static class JsonEnum
         return value;
     }
 
-    private static bool Has(ulong value, ulong part) => part != 0 && (value & part) == part;
+    // A name for 0 comes after the others, so it is never one of several.
+    private static bool Has(ulong value, ulong part) => (value & part) == part;
 
     private static void PutNumber(ref JsonWriter writer, ulong value, scoped JsonEnumNames names)
     {

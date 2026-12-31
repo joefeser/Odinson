@@ -18,6 +18,7 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Constructors, required and init](#constructors-required-and-init) ·
 [Null and missing members](#null-and-missing-members) ·
 [Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
+[Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
 [Nested types](#nested-types-and-base-classes) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
@@ -459,10 +460,10 @@ What a member can be:
 
 | Kind | Types |
 | --- | --- |
-| Values | `bool`, `char`, `string`, all integers from `sbyte` to `ulong`, `float`, `double`, `decimal`, enums (as numbers) |
+| Values | `bool`, `char`, `string`, all integers from `sbyte` to `ulong`, `float`, `double`, `decimal`, enums (as numbers, or [by name](#enums-by-name)) |
 | Of the system | `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Uri`, `Version`, `byte[]` (as Base64) |
 | Collections | `T[]`, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>` |
-| Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string or an integer as the key |
+| Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string, an integer or an enum as the key |
 | Nullable values | `T?` of every value type here |
 | Your own | Types with `[Json]`, and types with [a converter](#your-own-formats) |
 
@@ -606,6 +607,89 @@ A converter must read exactly one value, so `SkipValue` what you don't need. Thr
 `JsonException` for a value you can't use: Odinson adds where it was. For a value of a type
 with `[Json]`, call `reader.GetValue<Order>()` and `writer.WriteValue(order)`.
 [The reference](reference.md#in-a-converter) lists all methods.
+
+## Enums by name
+
+An enum is a number in JSON. `JsonStringEnumConverter` makes it a name:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Ticket ticket = Ticket.FromJson("""{"Status":"in progress","Labels":"Bug, Urgent","Due":{"Monday":2}}""")!;
+Console.WriteLine(ticket.Status);
+Console.WriteLine(ticket.ToJson());
+Console.WriteLine(Ticket.FromJson("""{"Status":"CLOSED"}""")!.Status);
+
+[Json]
+public partial record Ticket(Status Status, Labels Labels, Dictionary<DayOfWeek, int>? Due);
+
+[JsonConverter(typeof(JsonStringEnumConverter<Status>))]
+public enum Status
+{
+    Open,
+    [JsonStringEnumMemberName("in progress")]
+    InProgress,
+    Closed,
+}
+
+[Flags, JsonConverter(typeof(JsonStringEnumConverter<Labels>))]
+public enum Labels
+{
+    None = 0,
+    Bug = 1,
+    Urgent = 2,
+}
+```
+
+```text
+InProgress
+{"Status":"in progress","Labels":"Bug, Urgent","Due":{"Monday":2}}
+Closed
+```
+
+Put it on the enum, or on one member for an enum from a library. As in System.Text.Json:
+
+- A name is found in any case. One from `[JsonStringEnumMemberName]` must match exactly.
+- Numbers are read too, and a value without a name is written as its number.
+- Keys of dictionaries are always names, with or without the attribute.
+
+The names become part of your program when you build, so nothing looks them up at run time.
+
+## Numbers in strings
+
+`[JsonNumberHandling]` reads or writes numbers in quotes. Put it on a type for all its numbers,
+or on one member:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Quote quote = Quote.FromJson("""{"Id":"9007199254740993","Prices":["1.5",2],"Change":"NaN"}""")!;
+Console.WriteLine(quote.Id);
+Console.WriteLine(quote.ToJson());
+
+[Json]
+[JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+public partial class Quote
+{
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
+    public long Id { get; set; }
+
+    public List<decimal> Prices { get; set; } = [];
+
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
+    public double Change { get; set; }
+}
+```
+
+```text
+9007199254740993
+{"Id":"9007199254740993","Prices":[1.5,2],"Change":"NaN"}
+```
+
+It reaches the numbers in a list, a set, an array or a dictionary's values, but not those in a
+list of lists. A nested type has its own.
 
 ## Nested types and base classes
 

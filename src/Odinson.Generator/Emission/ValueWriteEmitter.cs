@@ -34,7 +34,7 @@ internal sealed class ValueWriteEmitter(CodeWriter code, ValueMethods methods)
         code.Unindent();
     }
 
-    public void WritePresent(ValueModel value, string expression) => code.Line(value.Kind switch
+    public void WritePresent(ValueModel value, string expression) => code.Line(NumberCalls.Write(value, expression) ?? value.Kind switch
     {
         ValueKind.Boolean => $"writer.PutBoolean({expression});",
         ValueKind.SByte or ValueKind.Int16 or ValueKind.Int32 or ValueKind.Int64 => $"writer.PutSigned({expression});",

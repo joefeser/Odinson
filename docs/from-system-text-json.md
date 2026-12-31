@@ -72,12 +72,15 @@ True
 - **JSON lines need white space between values.** `1 2` is two values, `nullnull` is an error.
 - **A collection without a setter** isn't filled by either library. Odinson says so when you
   build.
+- **An enum with two names for one value**, from a library: when you build, only the alphabetical
+  order of the names is known, so `HttpStatusCode` 300 is written as `Ambiguous` and not as
+  `MultipleChoices`. Both are read. In your own enums the first one counts, in both libraries.
+- **Enum converters with settings**, such as a naming policy: use `[JsonStringEnumMemberName]`.
 - **Messages of exceptions** have other words. Path, line and position are the same.
 
 ## What isn't there yet
 
-Enums by name, numbers in strings (`[JsonNumberHandling]`), free-form
-JSON (`JsonElement`, `JsonNode`), `[JsonExtensionData]` and polymorphism
+Free-form JSON (`JsonElement`, `JsonNode`), `[JsonExtensionData]` and polymorphism
 (`[JsonPolymorphic]`, `[JsonDerivedType]`). They are
 [planned in about this order](../README.md#coming). Until then a type that asks for one gets a
 compiler error, so you find out before you ship.

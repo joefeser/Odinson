@@ -24,7 +24,7 @@ internal sealed class ValueReadEmitter(ValueMethods methods)
         _ => $"({key.TypeName})reader.ReadUnsignedKey({key.TypeName}.MaxValue)",
     };
 
-    private string ReadPresent(ValueModel value) => value.Kind switch
+    private string ReadPresent(ValueModel value) => NumberCalls.Read(value) ?? value.Kind switch
     {
         ValueKind.Boolean => "reader.ReadBoolean()",
         ValueKind.Int64 => "reader.ReadSigned(long.MaxValue)",

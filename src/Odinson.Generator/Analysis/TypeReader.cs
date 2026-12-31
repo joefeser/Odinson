@@ -68,7 +68,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             IParameterSymbol? parameter = constructor?.Parameters.FirstOrDefault(parameter => IsFor(parameter, found));
             if (parameter is not null)
                 bound.Add(parameter);
-            if (CreateMember(type, found, parameter, policy) is { } member)
+            if (CreateMember(type, attributes, found, parameter, policy) is { } member)
                 members.Add((found.Attributes.Argument<int>("JsonPropertyOrder"), member));
         }
 
@@ -88,7 +88,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         };
     }
 
-    private MemberModel? CreateMember(INamedTypeSymbol type, FoundMember found, IParameterSymbol? parameter, int policy)
+    private MemberModel? CreateMember(INamedTypeSymbol type, JsonAttributes typeAttributes, FoundMember found, IParameterSymbol? parameter, int policy)
     {
         string shown = $"{type.Name}.{found.Symbol.Name}";
         CheckAttributes(found.Symbol, found.Attributes);
@@ -100,12 +100,18 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (condition == JsonIgnoreConditions.Always)
             return null;
         var converters = new ConverterReader(compilation, type);
-        if (new ValueClassifier(converters).Classify(found.Type, found.Attributes) is not { } value)
+        if (new ValueClassifier(converters).Classify(found.Type, found.Attributes) is not { } classified)
         {
             if (converters.Problem is { } problem)
                 Report(Diagnostics.UnusableConverter, found.Symbol, shown, problem.Converter, problem.Reason);
             else
                 Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString());
+            return null;
+        }
+
+        if (NumberHandling.Apply(classified, found.Attributes, typeAttributes) is not { } value)
+        {
+            Report(Diagnostics.NoNumbers, found.Symbol, shown);
             return null;
         }
 

@@ -3,8 +3,7 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-Parts of this page are not built yet: enums by name, `JsonNumberHandling`, `JsonValue`
-and polymorphism. Until then the generator reports a compile error for a
+Parts of this page are not built yet: `JsonValue` and polymorphism. Until then the generator reports a compile error for a
 type that asks for one of them.
 
 ## Parts and targets
@@ -105,7 +104,7 @@ System.Text.Json chooses it.
 ## Writing
 
 The output is byte for byte what System.Text.Json writes by default: declared members
-first and then those of the base class, enums as numbers, and everything outside ASCII
+first and then those of the base class, enums as numbers unless an attribute says otherwise, and everything outside ASCII
 plus `<`, `>`, `&`, `'`, `+` and `` ` `` escaped. NaN and infinity are errors, and so
 is a depth over 64, which is also how a cycle ends. After an error, an
 `IBufferWriter<byte>` or a stream may already hold a part of the document.
@@ -118,6 +117,12 @@ First version: `JsonPropertyName`, `JsonIgnore` with its conditions, `JsonInclud
 `JsonStringEnumMemberName`, and `JsonConverter` for a static converter or
 `JsonStringEnumConverter`. Next: `JsonPolymorphic` and `JsonDerivedType`. Any other
 System.Text.Json attribute on a `[Json]` type is a compile error, never ignored.
+
+`JsonStringEnumConverter` stands for Odinson's own code: the generator puts the names,
+where each one ends, and the values into the program as constant data. Reading compares
+the name with those of the same length, and only what isn't found goes the long way:
+another case, white space, several names, a number. The spelling with escapes is worked
+out while building too.
 
 Naming is a setting of the type:
 `[Json(Naming = JsonKnownNamingPolicy.CamelCase)]`. The names are made when you build,

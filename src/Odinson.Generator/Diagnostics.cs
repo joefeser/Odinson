@@ -43,10 +43,13 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor UnusableConverter = Error("ODIN012", "The converter can't be used",
         "The converter '{1}' of '{0}' can't be used: {2}");
 
+    public static readonly DiagnosticDescriptor NoNumbers = Error("ODIN013", "There is no number to handle",
+        "'{0}' has [JsonNumberHandling], but it is neither a number nor a collection of numbers");
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
-        RequiredIsIgnored, UnusableConverter,
+        RequiredIsIgnored, UnusableConverter, NoNumbers,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

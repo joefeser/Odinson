@@ -108,8 +108,8 @@ adds 80 KB and 34 KB.
 ## Everything you need, nothing you don't
 
 **Your types as they are.** Classes, records and structs, constructors, `required` and
-`init` members, nullable values, enums, arrays, lists, sets, dictionaries and the usual
-values from `decimal` to `DateTimeOffset`, `Guid` and `Uri`.
+`init` members, nullable values, enums as numbers or names, arrays, lists, sets,
+dictionaries and the usual values from `decimal` to `DateTimeOffset`, `Guid` and `Uri`.
 
 **Streams of any length.** `FromJsonArrayAsync` and `FromJsonLinesAsync` read one element
 at a time and hold no more than that. `WriteJsonArrayAsync` and `WriteJsonLinesAsync` send
@@ -167,7 +167,6 @@ arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
 
 In the next previews, about in this order:
 
-- **Enums by name** and numbers in strings.
 - **Free-form JSON:** a small `JsonValue` struct for when you don't know what is coming.
 - **Polymorphism:** list the derived types once. The type's name may stand anywhere in the
   object, not only first.

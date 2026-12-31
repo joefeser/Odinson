@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Text;
-using System.Text.Unicode;
 
 namespace Odinson.Formats;
 
@@ -83,5 +82,5 @@ public readonly ref struct JsonEnumNames
     private static bool EqualsInAnyCase(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right) =>
         Ascii.IsValid(left)
             ? Ascii.EqualsIgnoreCase(left, right)
-            : Utf8.IsValid(right) && string.Equals(Encoding.UTF8.GetString(left), Encoding.UTF8.GetString(right), StringComparison.OrdinalIgnoreCase);
+            : string.Equals(Encoding.UTF8.GetString(left), Encoding.UTF8.GetString(right), StringComparison.OrdinalIgnoreCase);
 }
