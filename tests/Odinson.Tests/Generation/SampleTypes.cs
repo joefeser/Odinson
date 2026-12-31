@@ -120,6 +120,7 @@ public partial class Collections
     public int[][]? Jagged { get; set; }
     public Dictionary<string, int>? Counts { get; set; }
     public Dictionary<int, string?>? ByNumber { get; set; }
+    public Dictionary<ushort, int>? ByUnsigned { get; set; }
     public IReadOnlyDictionary<string, List<Line>>? Lines { get; set; }
 }
 
