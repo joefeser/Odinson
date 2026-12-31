@@ -1,14 +1,17 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Odinson.Benchmarks;
 
-// Prints the size of each document and a hash of what each library makes of it, so that one sees that both do the same.
+// Prints the runtime, and for each document its size and a hash of what each library makes of it, so that one sees that both do
+// the same.
 internal static class Check
 {
     public static int Run()
     {
+        Console.WriteLine(RuntimeInformation.FrameworkDescription);
         Print("Event", Documents.Event, DocumentContext.Default.Event, static value => value.ToJsonUtf8Bytes(), static json => Event.FromJson(json)!);
         Print("Order", Documents.Order, DocumentContext.Default.Order, static value => value.ToJsonUtf8Bytes(), static json => Order.FromJson(json)!);
         Print("Catalog", Documents.Catalog, DocumentContext.Default.Catalog, static value => value.ToJsonUtf8Bytes(), static json => Catalog.FromJson(json)!);
