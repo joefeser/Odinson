@@ -1,7 +1,12 @@
 # Odinson: design
 
-This page says what the first version does and why. The rule for everything not
-listed here: **Odinson does what System.Text.Json does with its default options.**
+This page says what Odinson does and why. The rule for everything not listed here:
+**Odinson does what System.Text.Json does with its default options.**
+
+Parts of this page are not built yet: everything asynchronous, arrays and JSON lines as
+whole documents, converters, enums by name, `JsonNumberHandling`, `JsonValue` and
+polymorphism. Until then the generator reports a compile error for a type that asks for
+one of them.
 
 ## Parts and targets
 
@@ -93,8 +98,10 @@ the ones it calls.
 | Invalid UTF-8 | Error in a string that is read; accepted where it is skipped | Same |
 | List without a setter | Not filled, and the generator says so when you build | Same, but not silent |
 
-`required`, `init` and constructor parameters are set through one `new` expression
-after the object was read. The constructor is chosen as System.Text.Json chooses it.
+The object is created after all its members were read, with one `new` expression for
+constructor parameters and `required` members. An `init` member that isn't in the
+document keeps the default that the type gives it. The constructor is chosen as
+System.Text.Json chooses it.
 
 ## Writing
 
@@ -144,7 +151,8 @@ generated reader.
 - **Writing** goes synchronously into a buffer, which is flushed at the end, or
   between elements.
 - A read or write that completes at once doesn't allocate. Pooled buffers are returned
-  on every way out, cancellation included. Nothing blocks on a task.
+  on every way out, cancellation included, and cleared before that, because a document
+  can hold a password. Nothing blocks on a task.
 
 The few asynchronous methods live in the library, not in generated code. A net11.0
 target can compile them with runtime async; it is added if measurements show a gain.
@@ -154,5 +162,4 @@ need, and with its cost in code for each type next to it.
 ## Size
 
 A feature that a type doesn't ask for adds no code. The library's parts are separate
-static methods, so a program without `decimal` has no decimal parser. The tests build
-trimmed programs and check their size.
+static methods, so a program without `decimal` has no decimal parser.
