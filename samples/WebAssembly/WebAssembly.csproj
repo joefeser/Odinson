@@ -1,0 +1,14 @@
+<Project Sdk="NetWasm.Sdk/0.18.1">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Odinson" Version="0.1.0-preview.2" />
+  </ItemGroup>
+
+</Project>

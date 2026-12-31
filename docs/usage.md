@@ -1,0 +1,648 @@
+# Using Odinson
+
+How to do each thing, with a short program for it. Every program on this page is complete:
+paste it into the `Program.cs` of a console app that has the package, and it prints what
+stands below it.
+
+```
+dotnet new console
+dotnet add package Odinson --prerelease
+```
+
+Odinson needs .NET 10 or later, and C# 13 or later.
+
+**On this page:** [First type](#your-first-type) ·
+[Reading](#reading) · [Writing](#writing) · [Async](#async) ·
+[Long arrays and JSON lines](#long-arrays-and-json-lines) ·
+[Names](#names) · [Leaving members out](#leaving-members-out) ·
+[Constructors, required and init](#constructors-required-and-init) ·
+[Null and missing members](#null-and-missing-members) ·
+[Collections](#collections-and-dictionaries) · [Nested types](#nested-types-and-base-classes) ·
+[Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
+[Native AOT and trimming](#native-aot-and-trimming)
+
+**Other pages:** [API and compiler messages](reference.md) ·
+[Moving from System.Text.Json](from-system-text-json.md) ·
+[Projects to run](../samples) · [Design](design.md)
+
+## Your first type
+
+Mark a type with `[Json]` and make it `partial`. Odinson then adds the methods that read
+and write it.
+
+```csharp
+using Odinson;
+
+Order? order = Order.FromJson("""{"Id":7,"Customer":"Ada","Total":12.50}""");
+Console.WriteLine(order!.Customer);
+Console.WriteLine(order.ToJson());
+
+[Json]
+public partial record Order(int Id, string Customer, decimal Total);
+```
+
+```text
+Ada
+{"Id":7,"Customer":"Ada","Total":12.50}
+```
+
+Classes, records, structs and record structs work, also inside other types. If the type is
+inside another one, that one must be `partial` too.
+
+## Reading
+
+`FromJson` takes text, bytes or a stream. JSON usually arrives as UTF-8 bytes. Give Odinson
+those: it reads them where they are, while text has to be converted first.
+
+```csharp
+using System.Buffers;
+using System.Text;
+using Odinson;
+
+byte[] bytes = Encoding.UTF8.GetBytes("""{"X":1,"Y":2}""");
+
+// An array, a part of one, and UTF-8 text in the source code.
+Console.WriteLine(Point.FromJson(bytes));
+Console.WriteLine(Point.FromJson(bytes.AsSpan()));
+Console.WriteLine(Point.FromJson("""{"X":3,"Y":4}"""u8));
+
+// Text.
+Console.WriteLine(Point.FromJson("""{"X":5,"Y":6}"""));
+
+// A stream, to its end. A file works the same: File.OpenRead("point.json").
+using var stream = new MemoryStream(bytes);
+Console.WriteLine(Point.FromJson(stream));
+
+// Bytes in several pieces, as pipes and some network libraries hand them out.
+Console.WriteLine(Point.FromJson(new ReadOnlySequence<byte>(bytes)));
+
+// A whole array.
+Point[]? points = Point.FromJsonArray("""[{"X":1,"Y":1},{"X":2,"Y":2}]"""u8);
+Console.WriteLine(points!.Length);
+
+[Json]
+public readonly partial record struct Point(int X, int Y);
+```
+
+```text
+Point { X = 1, Y = 2 }
+Point { X = 1, Y = 2 }
+Point { X = 3, Y = 4 }
+Point { X = 5, Y = 6 }
+Point { X = 1, Y = 2 }
+Point { X = 1, Y = 2 }
+2
+```
+
+## Writing
+
+`ToJson` is the easiest and creates a string. If the JSON goes out as bytes, write it to
+where it goes and skip the string.
+
+```csharp
+using System.Buffers;
+using System.Text;
+using Odinson;
+
+var point = new Point(1, 2);
+
+string text = point.ToJson();
+byte[] bytes = point.ToJsonUtf8Bytes();
+Console.WriteLine($"{text}, {bytes.Length} bytes");
+
+// A buffer that grows. Reuse it, and writing allocates nothing.
+var buffer = new ArrayBufferWriter<byte>();
+point.WriteJson(buffer);
+Console.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+
+// Your own memory. False means that it is too small.
+Span<byte> small = stackalloc byte[4];
+Span<byte> large = stackalloc byte[64];
+Console.WriteLine(point.TryWriteJson(small, out _));
+Console.WriteLine(point.TryWriteJson(large, out int written) ? Encoding.UTF8.GetString(large[..written]) : "too small");
+
+// A stream.
+using var stream = new MemoryStream();
+point.WriteJson(stream);
+Console.WriteLine(stream.Length);
+
+[Json]
+public readonly partial record struct Point(int X, int Y);
+```
+
+```text
+{"X":1,"Y":2}, 13 bytes
+{"X":1,"Y":2}
+False
+{"X":1,"Y":2}
+13
+```
+
+## Async
+
+`FromJsonAsync` and `WriteJsonAsync` take a stream or a pipe, and a cancellation token if
+you have one. While they wait for bytes, no thread is blocked.
+
+```csharp
+using System.IO.Pipelines;
+using Odinson;
+
+using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var stream = new MemoryStream();
+await new Order(7, "Ada").WriteJsonAsync(stream, cancellation.Token);
+
+stream.Position = 0;
+Console.WriteLine(await Order.FromJsonAsync(stream, cancellation.Token));
+
+// A pipe, for example the body of a request in ASP.NET Core.
+var pipe = new Pipe();
+await new Order(8, "Grace").WriteJsonAsync(pipe.Writer, cancellation.Token);
+await pipe.Writer.CompleteAsync();
+Console.WriteLine(await Order.FromJsonAsync(pipe.Reader, cancellation.Token));
+
+[Json]
+public partial record Order(int Id, string Customer);
+```
+
+```text
+Order { Id = 7, Customer = Ada }
+Order { Id = 8, Customer = Grace }
+```
+
+`FromJsonAsync` holds the whole document in memory until it is read. For a document with
+very many values, use the next section.
+
+## Long arrays and JSON lines
+
+`FromJsonArrayAsync` reads an array one element at a time. Only that element is in memory,
+so the array can be longer than your memory. `WriteJsonArrayAsync` sends elements while you
+produce them.
+
+```csharp
+using Odinson;
+
+using var stream = new MemoryStream();
+await Reading.WriteJsonArrayAsync(stream, Measure());
+
+stream.Position = 0;
+double sum = 0;
+await foreach (Reading? reading in Reading.FromJsonArrayAsync(stream))
+    sum += reading!.Value;
+Console.WriteLine($"{stream.Length} bytes, sum {sum}");
+
+static async IAsyncEnumerable<Reading?> Measure()
+{
+    for (int i = 0; i < 1000; i++)
+    {
+        if (i % 100 == 0)
+            await Task.Yield();
+        yield return new Reading("t1", i * 0.5);
+    }
+}
+
+[Json]
+public partial record Reading(string Sensor, double Value);
+```
+
+```text
+28781 bytes, sum 249750
+```
+
+JSON lines, also called NDJSON or JSONL, are values without an array around them, usually
+one on each line. Logs and exports often look like this, because one can append to them.
+
+```csharp
+using System.Text;
+using Odinson;
+
+Entry[] entries = [new("start", 1), new("stop", 2)];
+
+using var stream = new MemoryStream();
+await Entry.WriteJsonLinesAsync(stream, entries.ToAsyncEnumerable());
+Console.Write(Encoding.UTF8.GetString(stream.ToArray()));
+
+stream.Position = 0;
+await foreach (Entry? entry in Entry.FromJsonLinesAsync(stream))
+    Console.WriteLine(entry);
+
+[Json]
+public partial record Entry(string Event, int Second);
+```
+
+```text
+{"Event":"start","Second":1}
+{"Event":"stop","Second":2}
+Entry { Event = start, Second = 1 }
+Entry { Event = stop, Second = 2 }
+```
+
+If the next value isn't there yet, everything written so far goes out first. So a reader at
+the other end sees each value as soon as it exists. Values that are already in memory go out
+about 16 KB at a time. `ToAsyncEnumerable`, which turns a list or an array into what these
+methods take, is part of .NET 10.
+
+## Names
+
+Names are compared and written exactly as you wrote them. `Naming` changes them for a whole
+type, and `[JsonPropertyName]` for one member. It comes from
+`System.Text.Json.Serialization`, like all other attributes on this page except `[Json]`.
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Console.WriteLine(new User { FirstName = "Ada", Id = 1 }.ToJson());
+
+[Json(Naming = JsonKnownNamingPolicy.SnakeCaseLower)]
+public partial class User
+{
+    public string? FirstName { get; set; }
+
+    [JsonPropertyName("_id")]
+    [JsonPropertyOrder(-1)]
+    public int Id { get; set; }
+}
+```
+
+```text
+{"_id":1,"first_name":"Ada"}
+```
+
+`Naming` can be `CamelCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower` or
+`KebabCaseUpper`. It counts for the type itself, not for the types of its members: give those
+their own.
+
+`[JsonPropertyOrder]` changes where a member is written. Without it, members come in the order
+in which you declared them. Reading accepts any order.
+
+## Leaving members out
+
+Public properties take part. `[JsonIgnore]` takes one out, always or on a condition.
+`[JsonInclude]` takes one in that isn't public, or a field.
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+var account = Account.FromJson("""{"Name":"ada","Password":"secret","Visits":3}""")!;
+Console.WriteLine(account.Password);
+Console.WriteLine(account.ToJson());
+
+[Json]
+public partial class Account
+{
+    public string? Name { get; set; }
+
+    // Read, but never written.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
+    public string? Password { get; set; }
+
+    // Written only if it has a value.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; set; }
+
+    // Neither read nor written.
+    [JsonIgnore]
+    public bool IsNew => Visits == 0;
+
+    // Without the attribute, a field has no part in the JSON.
+    [JsonInclude]
+    public int Visits;
+}
+```
+
+```text
+secret
+{"Name":"ada","Visits":3}
+```
+
+The conditions are `Always`, `WhenWriting`, `WhenReading`, `WhenWritingNull`,
+`WhenWritingDefault` and `Never`.
+
+## Constructors, required and init
+
+Odinson creates an object as you would: it calls the constructor with the values it read and
+sets the other properties. If the type has several constructors, it takes the one that you
+marked with `[JsonConstructor]`, else the one without parameters, else the only public one.
+Each parameter needs a member with the same name, upper and lower case aside, and the same
+type.
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Odinson;
+
+Console.WriteLine(Range.FromJson("""{"Start":2,"Length":3}""")!.End);
+Console.WriteLine(Book.FromJson("""{"Title":"Dune"}"""));
+
+try
+{
+    Book.FromJson("""{"Pages":412}""");
+}
+catch (JsonException error)
+{
+    Console.WriteLine(error.Message);
+}
+
+[Json]
+public partial class Range
+{
+    public Range() { }
+
+    [JsonConstructor]
+    public Range(int start, int length) => (Start, Length) = (start, length);
+
+    public int Start { get; }
+
+    public int Length { get; }
+
+    [JsonIgnore]
+    public int End => Start + Length;
+}
+
+[Json]
+public partial record Book
+{
+    // The document must have it. [JsonRequired] does the same without C#'s keyword.
+    public required string Title { get; init; }
+
+    // If the document lacks it, it stays as it is here.
+    public int Pages { get; init; } = 100;
+}
+```
+
+```text
+5
+Book { Title = Dune, Pages = 100 }
+The object lacks required members: Title. Path: $ | LineNumber: 0 | BytePositionInLine: 13.
+```
+
+## Null and missing members
+
+| In the document | What you get |
+| --- | --- |
+| A member is missing | The property keeps the value the type gave it. A constructor parameter gets its default |
+| `null` for a class, a string or a nullable value | `null` |
+| `null` for a value such as `int` | An error |
+| A member that the type doesn't have | Skipped. With `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]` on the type, an error |
+| `null` instead of the whole object | `null` from `FromJson`, which is why it returns `Order?`. An error for a struct |
+
+C#'s annotations don't change this: `null` also reaches a `string` that isn't declared
+`string?`, as in System.Text.Json. If that must not happen, check it after reading.
+
+```csharp
+using Odinson;
+
+Console.WriteLine(Order.FromJson("null") is null);
+
+Settings settings = Settings.FromJson("""{"Name":null,"Unknown":[1,2,3]}""")!;
+Console.WriteLine($"{settings.Name ?? "null"}, {settings.Retries}, {settings.Timeout?.ToString() ?? "null"}");
+
+[Json]
+public partial record Order(int Id);
+
+[Json]
+public partial class Settings
+{
+    public string Name { get; set; } = "default";
+
+    public int Retries { get; set; } = 3;
+
+    public int? Timeout { get; set; }
+}
+```
+
+```text
+True
+null, 3, null
+```
+
+## Collections and dictionaries
+
+```csharp
+using Odinson;
+
+var basket = new Basket
+{
+    Items = [new("apple", 2), new("pear", 1)],
+    Codes = ["A1", "B2"],
+    Prices = new() { ["apple"] = 0.5m, ["pear"] = 0.75m },
+    Matrix = [[1, 0], [0, 1]],
+};
+string json = basket.ToJson();
+Console.WriteLine(json);
+Console.WriteLine(Basket.FromJson(json)!.Prices["pear"]);
+
+[Json]
+public partial class Basket
+{
+    public List<Item> Items { get; set; } = [];
+
+    public HashSet<string> Codes { get; set; } = [];
+
+    public Dictionary<string, decimal> Prices { get; set; } = [];
+
+    public int[][] Matrix { get; set; } = [];
+}
+
+[Json]
+public partial record Item(string Name, int Count);
+```
+
+```text
+{"Items":[{"Name":"apple","Count":2},{"Name":"pear","Count":1}],"Codes":["A1","B2"],"Prices":{"apple":0.5,"pear":0.75},"Matrix":[[1,0],[0,1]]}
+0.75
+```
+
+What a member can be:
+
+| Kind | Types |
+| --- | --- |
+| Values | `bool`, `char`, `string`, all integers from `sbyte` to `ulong`, `float`, `double`, `decimal`, enums (as numbers) |
+| Of the system | `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Uri`, `Version`, `byte[]` (as Base64) |
+| Collections | `T[]`, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>` |
+| Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string or an integer as the key |
+| Nullable values | `T?` of every value type here |
+| Your own | Types with `[Json]` |
+
+They nest as deep as you like: a `Dictionary<string, List<Item[]>>` is fine. For anything
+else the compiler reports [ODIN003](reference.md#compiler-messages).
+
+A collection needs a setter to be read. If a property only has `{ get; } = []`, it is written
+but not filled, and [ODIN009](reference.md#compiler-messages) tells you so.
+
+## Nested types and base classes
+
+A member can have any type with `[Json]`, also the type itself. Members of base classes take
+part. The base class doesn't need `[Json]`, unless you read or write it on its own.
+
+```csharp
+using Odinson;
+
+Folder root = Folder.FromJson("""{"Name":"src","Folders":[{"Name":"tests","Folders":[]}]}""")!;
+Console.WriteLine(root.Folders![0].Name);
+Console.WriteLine(new Car { Wheels = 4, Doors = 5 }.ToJson());
+
+[Json]
+public partial record Folder(string Name, List<Folder>? Folders);
+
+public class Vehicle
+{
+    public int Wheels { get; set; }
+}
+
+[Json]
+public partial class Car : Vehicle
+{
+    public int Doors { get; set; }
+}
+```
+
+```text
+tests
+{"Doors":5,"Wheels":4}
+```
+
+Generic types can't have `[Json]`, and a member is read and written as its declared type, not
+as a derived type that it may hold. More than 64 levels of nesting are an error, which is also
+how an object ends that contains itself.
+
+## Errors
+
+Wrong JSON throws a `System.Text.Json.JsonException`. It says where the error is: the path to
+the value, the line, and the byte in that line. Both count from zero.
+
+```csharp
+using System.Text.Json;
+using Odinson;
+
+const string Json = """
+    {
+      "Id": 7,
+      "Lines": [ { "Sku": "a", "Quantity": 1 }, { "Sku": "b", "Quantity": "two" } ]
+    }
+    """;
+
+try
+{
+    Order.FromJson(Json);
+}
+catch (JsonException error)
+{
+    Console.WriteLine(error.Message);
+    Console.WriteLine($"{error.Path}, line {error.LineNumber}, byte {error.BytePositionInLine}");
+}
+
+[Json]
+public partial record Order(int Id, List<Line> Lines);
+
+[Json]
+public partial record Line(string Sku, int Quantity);
+```
+
+```text
+This is not a number of the expected kind. Path: $.Lines[1].Quantity | LineNumber: 2 | BytePositionInLine: 70.
+$.Lines[1].Quantity, line 2, byte 70
+```
+
+In a long array or in JSON lines, the values before the wrong one have already reached you,
+and the position counts from the start of the stream.
+
+| When | Exception |
+| --- | --- |
+| Reading JSON that is wrong or doesn't fit the type | `JsonException` |
+| Writing something nested more than 64 levels deep | `JsonException` |
+| Writing a `double` or `float` that is NaN or infinite | `ArgumentException`, as JSON has no such number |
+| A stream or pipe fails, or you cancel | What the stream throws, `OperationCanceledException` |
+
+What Odinson can't do with a type is an error when you build, not when the program runs:
+
+```csharp
+using Odinson;
+
+[Json]
+public partial class Message
+{
+    public object? Body { get; set; }
+}
+```
+
+```text
+error ODIN003: The type 'object?' of 'Message.Body' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].
+```
+
+[Every message and what to do about it](reference.md#compiler-messages)
+
+## ASP.NET Core
+
+Read the request's body and write the response's body yourself. Both are pipes, so the bytes
+go from the network into your object and back without a detour. This is from
+[samples/WebApi](../samples/WebApi), which runs as it is:
+
+<!-- samples/WebApi/Program.cs -->
+```csharp
+app.MapPost("/orders", async (HttpContext context) =>
+{
+    Order? order;
+    try
+    {
+        order = await Order.FromJsonAsync(context.Request.BodyReader, context.RequestAborted);
+    }
+    catch (JsonException error)
+    {
+        return Results.BadRequest(error.Message);
+    }
+
+    if (order is null)
+        return Results.BadRequest("The body is null.");
+    orders[order.Id] = order;
+    return Results.Created($"/orders/{order.Id}", null);
+});
+
+app.MapGet("/orders/{id:int}", async (int id, HttpContext context) =>
+{
+    if (!orders.TryGetValue(id, out Order? order))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    context.Response.ContentType = "application/json";
+    await order.WriteJsonAsync(context.Response.BodyWriter, context.RequestAborted);
+});
+```
+
+A handler that takes or returns an `Order` directly still uses System.Text.Json, because
+ASP.NET Core does that part.
+
+## HttpClient
+
+Read from the response's stream, and send the bytes. This is from
+[samples/HttpClient](../samples/HttpClient):
+
+<!-- samples/HttpClient/Program.cs -->
+```csharp
+using var content = new ByteArrayContent(new Order(7, "Ada", 12.5m).ToJsonUtf8Bytes());
+content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+using HttpResponseMessage created = await http.PostAsync("orders", content);
+created.EnsureSuccessStatusCode();
+
+await using Stream stream = await http.GetStreamAsync("orders/7");
+Order? order = await Order.FromJsonAsync(stream);
+```
+
+For a long array, `FromJsonArrayAsync(stream)` gives you the first elements while the rest is
+still on its way.
+
+## Native AOT and trimming
+
+There is nothing to set up: no context class, no attribute for the trimmer, no warnings.
+Odinson uses no reflection, and a method that you don't call isn't in your program.
+[samples/NativeAot](../samples/NativeAot) is a project with `PublishAot`:
+
+```
+dotnet publish -c Release
+```
+
+It works the same for WebAssembly. [samples/WebAssembly](../samples/WebAssembly) builds with
+[NetWasm](https://github.com/zion-sati/NetWasm).

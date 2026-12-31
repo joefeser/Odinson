@@ -31,6 +31,10 @@ dotnet add package Odinson --prerelease
 No options object. No context class. No reflection. The compiler writes plain C#
 for exactly the types you marked, and you can step into every line of it.
 
+**Documentation:** [How to do each thing](docs/usage.md) ·
+[API and compiler messages](docs/reference.md) ·
+[Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
+
 > **This is a first preview.** What is on this page works, unless it says that it is
 > coming. Names can still change.
 
