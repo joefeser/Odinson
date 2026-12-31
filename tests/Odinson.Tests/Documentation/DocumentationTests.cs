@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Odinson.Tests.Generation;
@@ -21,7 +20,7 @@ public sealed partial class DocumentationTests
         }
         """;
 
-    private static readonly string Root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ThisFile())!, "../../.."));
+    private static readonly string Root = FindRoot();
 
     public static TheoryData<string> Pages => [.. AllPages.Select(static path => Path.GetRelativePath(Root, path).Replace('\\', '/'))];
 
@@ -139,7 +138,17 @@ public sealed partial class DocumentationTests
         return printed.ToString().TrimEnd('\n');
     }
 
-    private static string ThisFile([CallerFilePath] string path = "") => path;
+    // The folder above the tests' output that has the pages. A build in CI leaves no real path in CallerFilePath.
+    private static string FindRoot()
+    {
+        for (string? folder = AppContext.BaseDirectory; folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (File.Exists(Path.Combine(folder, "docs", "usage.md")))
+                return folder;
+        }
+
+        throw new DirectoryNotFoundException("The documentation is not above " + AppContext.BaseDirectory);
+    }
 }
 
 // They take the console, so nothing else may run beside them.
