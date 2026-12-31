@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 220" role="img" aria-label="Odinson: lightning-fast JSON for .NET">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1026"/><stop offset="1" stop-color="#1d2b64"/></linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#ffb703"/></linearGradient>
+  </defs>
+  <rect width="750" height="220" rx="24" fill="url(#sky)"/>
+  <g fill="none" stroke="#8ecae6" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M104 48 C78 48 88 100 62 110 C88 120 78 172 104 172"/>
+    <path d="M216 48 C242 48 232 100 258 110 C232 120 242 172 216 172"/>
+  </g>
+  <path d="M176 38 L118 122 L154 122 L140 182 L204 94 L166 94 Z" fill="url(#bolt)"/>
+  <text x="306" y="118" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="84" font-weight="800" letter-spacing="1" fill="#ffffff">Odinson</text>
+  <text x="310" y="164" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="29" fill="#bfd7ea">Lightning-fast JSON for .NET</text>
+</svg>
