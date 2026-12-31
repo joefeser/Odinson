@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Odinson.Reading;
 
@@ -378,27 +379,20 @@ public ref partial struct JsonReader
     // The string just read is not one of its type's.
     internal void FailValue() => Fail(JsonError.InvalidValue, _valueStart);
 
-    // The next byte that is not white space, or -1 at the end.
+    // The next byte that is not white space, or -1 at the end. Mostly there is no space, so one comparison is enough.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int Peek()
     {
         ReadOnlySpan<byte> json = _json;
         int position = _position;
-        while ((uint)position < (uint)json.Length)
-        {
-            byte next = json[position];
-            if (next is not ((byte)' ' or (byte)'\n' or (byte)'\r' or (byte)'\t'))
-            {
-                _position = position;
-                return next;
-            }
-
-            position++;
-        }
-
-        _position = position;
-        return -1;
+        return (uint)position < (uint)json.Length && json[position] > ' ' ? json[position] : PeekPastSpace();
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int PeekPastSpace() => WhiteSpace.Skip(_json, ref _position);
+
+    // Apart, because each generated type and each list would hold a copy of it otherwise.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private bool Open(byte open, byte close)
     {
         if (Peek() != open)

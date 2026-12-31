@@ -44,6 +44,24 @@ public class DocumentReadingTests
         }
     }
 
+    // Also with a byte that is none of the four, and with nothing after it.
+    [Fact]
+    public void WhiteSpaceOfAnyLengthIsReadAsTheReferenceReadsIt()
+    {
+        foreach (string lineEnd in (string[])["", "\n", "\r\n", "\n\n", "\t", "\n\t", " \n"])
+        {
+            for (int spaces = 0; spaces <= 20; spaces++)
+            {
+                foreach (string end in (string[])["", "\t", "\n", "\u0001", "\u000b", "\u00a0", "x"])
+                {
+                    string space = lineEnd + new string(' ', spaces) + end;
+                    AssertSame(Encoding.UTF8.GetBytes($"{space}{{{space}\"a\"{space}:{space}[{space}1{space},{space}2{space}]{space}}}{space}"));
+                    AssertSame(Encoding.UTF8.GetBytes($"[1,{space}"));
+                }
+            }
+        }
+    }
+
     [Theory]
     [InlineData(64, true)]
     [InlineData(65, false)]
