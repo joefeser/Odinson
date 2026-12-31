@@ -74,6 +74,7 @@ readonly struct Odinson.JsonAny : IEquatable<JsonAny>, IJson<JsonAny>
   static JsonAny From(Boolean value)
   static JsonAny From(Double value)
   static JsonAny From(Int64 value)
+  static JsonAny From(Single value)
   static JsonAny From(Decimal value)
   static JsonAny From(String? value)
   static JsonAny From(UInt64 value)
@@ -122,9 +123,7 @@ sealed class Odinson.JsonAttribute : Attribute
   JsonKnownReferenceHandler ReferenceHandler { get; set; }
   Boolean UseStringEnumConverter { get; set; }
 ref struct Odinson.JsonReader
-  new(ReadOnlySpan<Byte> utf8Json)
   hidden readonly Boolean CanLocate(JsonException error)
-  hidden Void End()
   hidden Void EndConverter(JsonConverterCall call)
   Boolean EnterArray()
   Boolean EnterObject()
@@ -166,14 +165,10 @@ ref struct Odinson.JsonReader
   hidden Boolean StartArray()
   hidden JsonConverterCall StartConverter()
   hidden Boolean StartObject()
-  hidden readonly Void ThrowIfFailed()
   Boolean TryGetNull()
   hidden Boolean TryReadName(ReadOnlySpan<Byte> name)
   hidden Boolean TryReadNull()
 ref struct Odinson.JsonWriter
-  new(IBufferWriter<Byte> output)
-  new(Span<Byte> destination)
-  hidden Void End()
   hidden Void EndConverter(JsonConverterCall call)
   hidden Void FailKind()
   hidden readonly Boolean IsOpen(Object value)
@@ -191,7 +186,6 @@ ref struct Odinson.JsonWriter
   hidden Void PutStringOrNull(String? text)
   hidden Void PutUnsigned(UInt64 value)
   hidden JsonConverterCall StartConverter()
-  hidden readonly Boolean TryEnd(out Int32 bytesWritten)
   Void WriteBoolean(Boolean value)
   Void WriteEndArray()
   Void WriteEndObject()

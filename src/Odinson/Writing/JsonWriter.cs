@@ -45,7 +45,7 @@ public ref struct JsonWriter
     private int _floor;
 
     /// <summary>Writes to an output that grows.</summary>
-    public JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
+    internal JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
 
     // Starts in the buffer, so that a small document needs no call through the interface. Belongs together with End(PooledOutput).
     internal JsonWriter(PooledOutput output)
@@ -56,7 +56,7 @@ public ref struct JsonWriter
         : this(output) => _depth = depth;
 
     /// <summary>Writes into a buffer that does not grow.</summary>
-    public JsonWriter(Span<byte> destination) => _buffer = destination;
+    internal JsonWriter(Span<byte> destination) => _buffer = destination;
 
     /// <summary>Writes the start of an object.</summary>
     public void WriteStartObject() => WriteStart((byte)'{');
@@ -363,8 +363,7 @@ public ref struct JsonWriter
     public void PutBoolean(bool value) => PutRaw(value ? "true"u8 : "false"u8);
 
     /// <summary>Hands the rest to the output. Throws if there was an error.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public void End()
+    internal void End()
     {
         if (_error != JsonWriteError.None)
             JsonWriteErrors.Throw(_error, _other);
@@ -383,8 +382,7 @@ public ref struct JsonWriter
     }
 
     /// <summary>The number of bytes written into a buffer that does not grow. False if it was too small.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public readonly bool TryEnd(out int bytesWritten)
+    internal readonly bool TryEnd(out int bytesWritten)
     {
         bytesWritten = _position;
         if (_error is not (JsonWriteError.None or JsonWriteError.BufferTooSmall))

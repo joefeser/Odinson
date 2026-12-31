@@ -127,6 +127,16 @@ public readonly partial struct JsonAny
     }
 
     /// <summary>A number.</summary>
+    /// <exception cref="ArgumentException">The number is NaN or infinite.</exception>
+    public static JsonAny From(float value)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        var writer = new JsonWriter(output);
+        writer.WriteNumber(value);
+        return Finish(ref writer, output);
+    }
+
+    /// <summary>A number.</summary>
     public static JsonAny From(decimal value)
     {
         var output = new ArrayBufferWriter<byte>();
