@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Odinson" Version="0.1.0-preview.2" />
+    <PackageReference Include="Odinson" Version="0.1.0-preview.3" />
   </ItemGroup>
 
 </Project>
