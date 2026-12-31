@@ -31,6 +31,10 @@ public ref struct JsonWriter
     /// <summary>Writes to an output that grows.</summary>
     public JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
 
+    // For a value inside a document that is written value by value.
+    internal JsonWriter(IBufferWriter<byte> output, int depth)
+        : this(output) => _depth = depth;
+
     /// <summary>Writes into a buffer that does not grow.</summary>
     public JsonWriter(Span<byte> destination) => _buffer = destination;
 

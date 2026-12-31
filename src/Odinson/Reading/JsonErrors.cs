@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Odinson.Reading;
@@ -9,12 +10,15 @@ internal static class JsonErrors
     private const byte LineFeed = (byte)'\n';
 
     [DoesNotReturn]
-    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, string? names)
+    public static void Throw(ReadOnlySpan<byte> json, JsonError error, int position, string? names, JsonOrigin origin = default)
     {
         ReadOnlySpan<byte> before = json[..position];
         string path = JsonPath.Find(before);
-        long line = before.Count(LineFeed);
-        long column = position - before.LastIndexOf(LineFeed) - 1;
+        if (origin.Index is { } index)
+            path = $"$[{index.ToString(CultureInfo.InvariantCulture)}]{path[1..]}";
+        int lines = before.Count(LineFeed);
+        long line = origin.Line + lines;
+        long column = position - before.LastIndexOf(LineFeed) - 1 + (lines == 0 ? origin.Column : 0);
         throw new JsonException($"{Describe(error, names)} Path: {path} | LineNumber: {line} | BytePositionInLine: {column}.", path, line, column);
     }
 

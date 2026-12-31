@@ -28,6 +28,13 @@ public ref struct JsonReader
     /// <summary>Starts at the first byte of a document.</summary>
     public JsonReader(ReadOnlySpan<byte> utf8Json) => _json = utf8Json;
 
+    // For a value inside a document that is read value by value.
+    internal JsonReader(ReadOnlySpan<byte> utf8Json, int depth)
+    {
+        _json = utf8Json;
+        _depth = depth;
+    }
+
     internal readonly JsonError Error => _error;
 
     internal readonly int ErrorPosition => _errorPosition;
@@ -268,11 +275,15 @@ public ref struct JsonReader
 
     /// <summary>Checks that the document ends here, and throws the first error if there was one.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void End()
+    public void End() => EndInside(default);
+
+    // The same for a value that begins somewhere in a longer document.
+    internal void EndInside(JsonOrigin origin)
     {
         if (Peek() >= 0)
             Fail(JsonError.DataAfterValue);
-        ThrowIfFailed();
+        if (Failed)
+            JsonErrors.Throw(_json, _error, _errorPosition, _missing, origin);
     }
 
     /// <summary>Throws the first error if there was one.</summary>

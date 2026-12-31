@@ -15,6 +15,15 @@ internal sealed class PooledOutput : IBufferWriter<byte>, IDisposable
 
     public ReadOnlySpan<byte> Written => _buffer.AsSpan(0, _length);
 
+    public ReadOnlyMemory<byte> WrittenMemory => _buffer.AsMemory(0, _length);
+
+    // Starts again. The old content is cleared now, as Dispose only knows the new one.
+    public void Reset()
+    {
+        _buffer.AsSpan(0, _length).Clear();
+        _length = 0;
+    }
+
     public void Advance(int count)
     {
         _length += count;

@@ -68,6 +68,44 @@ public sealed class SharedBufferTests
         AssertClean(() => new Login { Password = password, Fails = true }.WriteJson(Stream.Null));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(200)]
+    [InlineData(5000)]
+    public void NothingIsLeftBehindByAsyncMethods(int repeats)
+    {
+        string password = Repeat(repeats);
+        byte[] one = Encoding.UTF8.GetBytes("{\"Password\":\"" + password + "\\n\"}");
+        byte[] array = Encoding.UTF8.GetBytes("[{\"Password\":\"" + password + "\"}, {\"Password\":\"" + password + "\"},{}]");
+        byte[] cutOff = one[..^1];
+        var login = new Login { Password = password };
+        var failing = new Login { Password = password, Fails = true };
+
+        AssertClean(() => Wait(Login.FromJsonAsync(new MemoryStream(one)).AsTask()));
+        AssertClean(() => Wait(Login.FromJsonAsync(new MemoryStream(cutOff)).AsTask()));
+        AssertClean(() => Wait(Login.FromJsonAsync(new BrokenStream(one)).AsTask()));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new MemoryStream(array)), int.MaxValue)));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new MemoryStream(array)), 1)));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new MemoryStream(array[..^3])), int.MaxValue)));
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonLinesAsync(new BrokenStream(one)), int.MaxValue)));
+        AssertClean(() => Wait(login.WriteJsonAsync(Stream.Null).AsTask()));
+        AssertClean(() => Wait(failing.WriteJsonAsync(Stream.Null).AsTask()));
+        AssertClean(() => Wait(Login.WriteJsonArrayAsync(Stream.Null, Values(login, login, new Login())).AsTask()));
+        AssertClean(() => Wait(Login.WriteJsonLinesAsync(Stream.Null, Values(login, failing)).AsTask()));
+    }
+
+    // The first value moves out of the way of the second, and what is read last is short.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(4096)]
+    [InlineData(1 << 20)]
+    public void NothingIsLeftBehindWhereAValueWasMoved(int pieces)
+    {
+        string text = "[" + new string(' ', 16_200) + "{\"Password\":\"" + Repeat(30) + "\"}" + new string(' ', 15_000) + ",{}]";
+        AssertClean(() => Wait(ReadAsync(Login.FromJsonArrayAsync(new Streams.PieceStream(Encoding.UTF8.GetBytes(text), pieces)), int.MaxValue)));
+    }
+
     [Fact]
     public void AnOutputIsClearedWithoutKnowingWhatWasWritten()
     {
@@ -113,11 +151,44 @@ public sealed class SharedBufferTests
             ArrayPool<T>.Shared.Return(buffer);
     }
 
+    // On this thread, whose part of the pool the check then looks at.
+    private static void Wait(Task task)
+    {
+        Assert.True(task.IsCompleted);
+        task.GetAwaiter().GetResult();
+    }
+
+    private static async Task ReadAsync(IAsyncEnumerable<Login?> values, int count)
+    {
+        await foreach (Login? _ in values)
+        {
+            if (--count == 0)
+                break;
+        }
+    }
+
+    private static async IAsyncEnumerable<Login?> Values(params Login?[] values)
+    {
+        foreach (Login? value in values)
+            yield return value;
+        await Task.CompletedTask;
+    }
+
     private static ReadOnlySequence<byte> Split(byte[] bytes)
     {
         var second = new Segment(bytes.AsMemory(bytes.Length / 2), null);
         var first = new Segment(bytes.AsMemory(0, bytes.Length / 2), second);
         return new ReadOnlySequence<byte>(first, 0, second, second.Memory.Length);
+    }
+
+    // Fills the buffer it is given and then fails, without saying how much it filled.
+    private sealed class BrokenStream(byte[] bytes) : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            bytes.AsSpan(0, Math.Min(bytes.Length, buffer.Length)).CopyTo(buffer.Span);
+            throw new InvalidOperationException("The other end is gone.");
+        }
     }
 
     private sealed class Segment : ReadOnlySequenceSegment<byte>

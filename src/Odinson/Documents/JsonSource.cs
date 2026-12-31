@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.ComponentModel;
+using System.IO.Pipelines;
 using System.Text.Json;
 using System.Text.Unicode;
 
@@ -10,15 +11,14 @@ namespace Odinson.Documents;
 public static class JsonSource
 {
     private const int LongestCharacter = 3;
-
-    private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
+    private const int StreamBufferSize = 4096;
 
     /// <summary>Reads a document. Null gives the default of a class and is an error for a struct.</summary>
     public static T? Read<T>(ReadOnlySpan<byte> utf8Json)
         where T : IJson<T>
     {
         var reader = new JsonReader(utf8Json);
-        T? value = default(T) is null && reader.TryReadNull() ? default : T.ReadJson(ref reader);
+        T? value = ReadValue<T>(ref reader);
         reader.End();
         return value;
     }
@@ -67,18 +67,104 @@ public static class JsonSource
         where T : IJson<T>
     {
         ArgumentNullException.ThrowIfNull(utf8Json);
-        using var buffer = new PooledOutput();
-        int read;
-        do
+        var buffer = new InputBuffer(StreamBufferSize);
+        try
         {
-            read = utf8Json.Read(buffer.GetSpan());
-            buffer.Advance(read);
-        }
-        while (read > 0);
+            int read;
+            do
+            {
+                read = utf8Json.Read(buffer.GetFree().Span);
+                buffer.Fill(read);
+            }
+            while (read > 0);
 
-        return Read<T>(WithoutByteOrderMark(buffer.Written));
+            return Read<T>(WithoutByteOrderMark(buffer.Unread));
+        }
+        finally
+        {
+            buffer.Return();
+        }
     }
 
-    private static ReadOnlySpan<byte> WithoutByteOrderMark(ReadOnlySpan<byte> json) =>
-        json.StartsWith(ByteOrderMark) ? json[ByteOrderMark.Length..] : json;
+    /// <summary>Reads a document from a stream to its end.</summary>
+    public static ValueTask<T?> ReadAsync<T>(Stream utf8Json, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        ArgumentNullException.ThrowIfNull(utf8Json);
+        return ReadToEndAsync<T>(utf8Json, cancellationToken);
+    }
+
+    /// <summary>Reads a document from a pipe to its end. The pipe's reader stays open.</summary>
+    public static ValueTask<T?> ReadAsync<T>(PipeReader utf8Json, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        ArgumentNullException.ThrowIfNull(utf8Json);
+        return ReadToEndAsync<T>(utf8Json, cancellationToken);
+    }
+
+    // A value, or null where a class allows it.
+    internal static T? ReadValue<T>(ref JsonReader reader)
+        where T : IJson<T> => default(T) is null && reader.TryReadNull() ? default : T.ReadJson(ref reader);
+
+    private static async ValueTask<T?> ReadToEndAsync<T>(Stream stream, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        var buffer = new InputBuffer(StreamBufferSize);
+        try
+        {
+            int read;
+            do
+            {
+                read = await stream.ReadAsync(buffer.GetFree(), cancellationToken).ConfigureAwait(false);
+                buffer.Fill(read);
+            }
+            while (read > 0);
+
+            return Read<T>(WithoutByteOrderMark(buffer.Unread));
+        }
+        finally
+        {
+            buffer.Return();
+        }
+    }
+
+    private static async ValueTask<T?> ReadToEndAsync<T>(PipeReader pipe, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        while (true)
+        {
+            ReadResult result = await pipe.ReadAsync(cancellationToken).ConfigureAwait(false);
+            ReadOnlySequence<byte> json = result.Buffer;
+            if (result.IsCanceled)
+            {
+                // The pipe keeps everything and can be read again.
+                pipe.AdvanceTo(json.Start);
+                throw new OperationCanceledException("Reading from the pipe was canceled.");
+            }
+
+            if (!result.IsCompleted)
+            {
+                pipe.AdvanceTo(json.Start, json.End);
+                continue;
+            }
+
+            try
+            {
+                return Read<T>(WithoutByteOrderMark(json));
+            }
+            finally
+            {
+                pipe.AdvanceTo(json.End);
+            }
+        }
+    }
+
+    private static ReadOnlySpan<byte> WithoutByteOrderMark(ReadOnlySpan<byte> json) => json[ByteOrderMark.LengthIn(json)..];
+
+    private static ReadOnlySequence<byte> WithoutByteOrderMark(in ReadOnlySequence<byte> json)
+    {
+        Span<byte> start = stackalloc byte[(int)Math.Min(json.Length, ByteOrderMark.Length)];
+        json.Slice(0, start.Length).CopyTo(start);
+        return json.Slice(ByteOrderMark.LengthIn(start));
+    }
 }

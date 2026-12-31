@@ -3,10 +3,9 @@
 This page says what Odinson does and why. The rule for everything not listed here:
 **Odinson does what System.Text.Json does with its default options.**
 
-Parts of this page are not built yet: everything asynchronous, arrays and JSON lines as
-whole documents, converters, enums by name, `JsonNumberHandling`, `JsonValue` and
-polymorphism. Until then the generator reports a compile error for a type that asks for
-one of them.
+Parts of this page are not built yet: converters, enums by name, `JsonNumberHandling`,
+`JsonValue` and polymorphism. Until then the generator reports a compile error for a
+type that asks for one of them.
 
 ## Parts and targets
 
@@ -48,8 +47,8 @@ Generated on `Order`:
 | `ValueTask<Order?> FromJsonAsync(Stream, CancellationToken)` | |
 | `ValueTask<Order?> FromJsonAsync(PipeReader, CancellationToken)` | |
 | `Order?[]? FromJsonArray(ReadOnlySpan<byte>)` | A whole array |
-| `IAsyncEnumerable<Order?> FromJsonArrayAsync(Stream, CancellationToken)` | An array, one element at a time |
-| `IAsyncEnumerable<Order?> FromJsonLinesAsync(Stream, CancellationToken)` | Newline-delimited JSON, one value at a time |
+| `IAsyncEnumerable<Order?> FromJsonArrayAsync(Stream, CancellationToken)` | An array, one element at a time. The document `null` has no elements |
+| `IAsyncEnumerable<Order?> FromJsonLinesAsync(Stream, CancellationToken)` | JSON lines, one value at a time. Any white space may stand between them |
 
 | Write | |
 | --- | --- |
@@ -59,7 +58,7 @@ Generated on `Order`:
 | `ValueTask WriteJsonAsync(Stream, CancellationToken)` | |
 | `ValueTask WriteJsonAsync(PipeWriter, CancellationToken)` | |
 | `string ToJson()`, `byte[] ToJsonUtf8Bytes()` | |
-| `static ValueTask WriteJsonArrayAsync(Stream, IAsyncEnumerable<Order?>, CancellationToken)` | Flushed between elements |
+| `static ValueTask WriteJsonArrayAsync(Stream, IAsyncEnumerable<Order?>, CancellationToken)` | Sent and flushed whenever the next element is not there yet |
 | `static ValueTask WriteJsonLinesAsync(Stream, IAsyncEnumerable<Order?>, CancellationToken)` | The same |
 
 For a class, `FromJson` returns `Order?`: the document `null` is null, as in
@@ -148,8 +147,13 @@ generated reader.
   scanned once however small the pieces are. Then the element is parsed once. Trying
   to parse a cut-off element again and again would be quadratic for small pieces and
   would run your constructors more than once.
-- **Writing** goes synchronously into a buffer, which is flushed at the end, or
-  between elements.
+- **Writing** goes synchronously into a buffer, which is sent at the end. Many values
+  are sent about 16 KB at a time. If the next one isn't there yet, everything written so
+  far goes out first, so nobody waits for a value that exists.
+- An error in one of many values says where it stands in the whole stream: line, column
+  and, in an array, the element's number in the path.
+- Words that touch, such as `nullnull`, are an error in JSON lines. System.Text.Json
+  reads them as two values.
 - A read or write that completes at once doesn't allocate. Pooled buffers are returned
   on every way out, cancellation included, and cleared before that, because a document
   can hold a password. Nothing blocks on a task.

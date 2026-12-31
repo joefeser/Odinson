@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.ComponentModel;
+using System.IO.Pipelines;
 using System.Text;
 
 namespace Odinson.Documents;
@@ -36,6 +37,22 @@ public static class JsonTarget
         output.Write(buffer.Written);
     }
 
+    /// <summary>Writes a document to a stream.</summary>
+    public static ValueTask WriteAsync<T>(T value, Stream output, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return WriteAllAsync(value, output, cancellationToken);
+    }
+
+    /// <summary>Writes a document to a pipe and flushes it. The pipe's writer stays open.</summary>
+    public static ValueTask WriteAsync<T>(T value, PipeWriter output, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return WriteAllAsync(value, output, cancellationToken);
+    }
+
     /// <summary>Writes a document as text.</summary>
     public static string ToText<T>(T value)
         where T : IJson<T>
@@ -52,5 +69,22 @@ public static class JsonTarget
         using var buffer = new PooledOutput();
         Write(value, buffer);
         return buffer.Written.ToArray();
+    }
+
+    private static async ValueTask WriteAllAsync<T>(T value, Stream output, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        using var buffer = new PooledOutput();
+        Write(value, buffer);
+        await output.WriteAsync(buffer.WrittenMemory, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask WriteAllAsync<T>(T value, PipeWriter output, CancellationToken cancellationToken)
+        where T : IJson<T>
+    {
+        Write(value, output);
+        FlushResult result = await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+        if (result.IsCanceled)
+            throw new OperationCanceledException("Writing to the pipe was canceled.");
     }
 }
