@@ -195,29 +195,43 @@ objects, which Odinson reads up to 13.7 times faster.
 
 [simdjson](https://github.com/simdjson/simdjson) is the C++ library that made parsing
 gigabytes of JSON per second famous. This is its own test file: 632 KB from Twitter, of which
-the program wants a small part of each of 100 tweets. Each library fills the same objects.
+the program wants a small part of each of 100 tweets. Each library fills the same objects,
+and then writes them as JSON.
 
-| | Apple M1 | Intel i7 |
+| Read the file | Apple M1 | Intel i7 |
 | --- | ---: | ---: |
 | simdjson in C++, the whole document checked | 213 µs | 326 µs |
-| **Odinson, JIT** | **269 µs** | **386 µs** |
-| **Odinson, Native AOT** | **291 µs** | **424 µs** |
-| System.Text.Json, JIT | 772 µs | 1,148 µs |
-| System.Text.Json, Native AOT | 1,050 µs | 1,590 µs |
-| simdjson on demand, skipped parts not checked | 142 µs | 213 µs |
+| **Odinson, JIT** | **268 µs** | **362 µs** |
+| **Odinson, Native AOT** | **292 µs** | **413 µs** |
+| System.Text.Json, JIT | 772 µs | 1,152 µs |
+| System.Text.Json, Native AOT | 1,050 µs | 1,600 µs |
+| simdjson on demand, skipped parts not checked | 148 µs | 213 µs |
 
-Why isn't Odinson as fast?
+| Write the tweets | Apple M1 | Intel i7 |
+| --- | ---: | ---: |
+| simdjson in C++, 82 KB | 24 µs | 124 µs |
+| **Odinson, JIT, 131 KB** | **58 µs** | **139 µs** |
+| **Odinson, Native AOT, 131 KB** | **67 µs** | **150 µs** |
+| System.Text.Json, JIT, 131 KB | 126 µs | 260 µs |
+| System.Text.Json, Native AOT, 131 KB | 166 µs | 220 µs |
+
+simdjson was compiled with gcc and `-O3`: 15.3 on the M1, 15.2 on the i7.
+
+Writing, simdjson is ahead, and far ahead on the M1. Odinson writes text outside ASCII as `\u`
+escapes, as System.Text.Json does by default, so it writes more bytes for the same tweets.
+
+Why doesn't Odinson read as fast?
 
 - **Text.** A C# string is UTF-16 and JSON is UTF-8, so Odinson converts every string that you
   keep. C++ copies the bytes as they are. With the JIT that is about half of the difference
-  on the M1 and most of it on the i7.
+  on the M1 and all of it on the i7.
 - **The loop.** The rest is how the reading is built. simdjson first lists where everything in
   the document is, and then picks from the list. Odinson finds its way while it reads, and
   needs no memory for a list.
 
-The last row is no fair race. On demand, simdjson accepts a document that is broken in a part
-you didn't ask for. Odinson rejects it, as System.Text.Json does. One check only simdjson
-makes, in the first row: that the text you skip is valid UTF-8.
+The last row of the first table is no fair race. On demand, simdjson accepts a document that is
+broken in a part you didn't ask for. Odinson rejects it, as System.Text.Json does. One check
+only simdjson makes, in the first row: that the text you skip is valid UTF-8.
 
 Run it yourself with [`compare-with-simdjson.sh`](benchmarks/compare-with-simdjson.sh).
 
@@ -270,9 +284,11 @@ adds 80 KB and 34 KB.
   for half a second, so its last code is measured, optimized with the profile of the run.
 - **Native AOT:** compiled for speed. On the i7 with `IlcInstructionSet=x86-64-v3`, which
   [lets it use AVX2](docs/usage.md#native-aot-and-trimming). The default for x64 is slower:
-  the file from Twitter takes Odinson 509 µs instead of 424 µs. ARM64 needs no setting.
-- **simdjson:** 5.6.1, compiled with `-O3` for the M1 and for `x86-64-v3`. Both of its modes
-  look for the members in the order of the file, which suits them best.
+  the file from Twitter takes Odinson 514 µs instead of 413 µs. ARM64 needs no setting.
+- **simdjson:** 5.6.1, compiled with gcc 15 and `-O3`, for the M1 and for `x86-64-v3`. Both of
+  its modes look for the members in the order of the file, which suits them best. Here all
+  libraries write into new memory each time, as in simdjson's own test, and the numbers are
+  the median of 14 runs.
 - **Records and classes:** the types are positional records, like the example at the top. Only
   the large object and the messages are classes. A message has members that its type doesn't
   have, which both libraries pass over. With plain classes System.Text.Json is faster and allocates
