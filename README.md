@@ -191,7 +191,7 @@ Both libraries stop at 64 levels, so 60 is close to the deepest that either of t
 [All numbers](benchmarks/README.md#records) include a thousand orders and objects inside
 objects, which Odinson reads up to 13.7 times faster.
 
-## Close behind simdjson
+## Measured against simdjson
 
 [simdjson](https://github.com/simdjson/simdjson) is the C++ library that made parsing
 gigabytes of JSON per second famous. This is its own test file: 632 KB from Twitter, of which
