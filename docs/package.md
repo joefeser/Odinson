@@ -27,8 +27,11 @@ string json = order!.ToJson();
 
 Input is treated as System.Text.Json treats it by default. It needs .NET 10 or later.
 
-[How to do each thing](https://github.com/zion-sati/Odinson/blob/main/docs/usage.md) ·
-[API and compiler messages](https://github.com/zion-sati/Odinson/blob/main/docs/reference.md) ·
-[Moving from System.Text.Json](https://github.com/zion-sati/Odinson/blob/main/docs/from-system-text-json.md) ·
-[Samples](https://github.com/zion-sati/Odinson/tree/main/samples) ·
-[Benchmarks](https://github.com/zion-sati/Odinson)
+## Documentation
+
+- [Your first type](https://github.com/zion-sati/Odinson/blob/main/docs/usage.md#your-first-type)
+- [How to do each thing](https://github.com/zion-sati/Odinson/blob/main/docs/usage.md)
+- [Moving from System.Text.Json](https://github.com/zion-sati/Odinson/blob/main/docs/from-system-text-json.md)
+- [API and compiler messages](https://github.com/zion-sati/Odinson/blob/main/docs/reference.md)
+- [Samples](https://github.com/zion-sati/Odinson/tree/main/samples)
+- [Benchmarks](https://github.com/zion-sati/Odinson#less-work-less-time)

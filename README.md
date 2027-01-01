@@ -30,9 +30,7 @@ dotnet add package Odinson
 No options object. No context class. No reflection. The compiler writes plain C#
 for exactly the types you marked, and you can step into every line of it.
 
-**Documentation:** [How to do each thing](docs/usage.md) ·
-[API and compiler messages](docs/reference.md) ·
-[Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
+New here? Start with [the documentation](#documentation).
 
 <p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 28 ns with Odinson and 288 ns with System.Text.Json; reading an order with eight lines 2.1 and 9.3 microseconds; writing the order 1.2 and 3.1 microseconds; reading a large object 59 and 203 microseconds. With the JIT, Odinson is 7.6, 4.3, 2.3 and 3.1 times faster at these. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 838 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 381 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
@@ -387,6 +385,19 @@ public static class CelsiusConverter
 
 Put `[JsonConverter]` on the type, or on one property to change only that one. Objects,
 arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
+
+## Documentation
+
+| Guide | What you find there |
+| --- | --- |
+| [Your first type](docs/usage.md#your-first-type) | From an empty project to JSON and back |
+| [How to do each thing](docs/usage.md) | Every feature, each with code to copy |
+| [Moving from System.Text.Json](docs/from-system-text-json.md) | The steps, what to replace by what, and what is different |
+| [ASP.NET Core](docs/usage.md#aspnet-core) | Reading and writing request bodies, with minimal APIs or controllers |
+| [Native AOT and trimming](docs/usage.md#native-aot-and-trimming) | The settings that make it fastest |
+| [API and compiler messages](docs/reference.md) | Every option, attribute and method, and what to do about each `ODIN` message |
+| [Samples](samples) | Small projects to run: console, streams, ASP.NET Core, `HttpClient`, Native AOT and WebAssembly |
+| [The design](docs/design.md) | How Odinson works inside, and why |
 
 ## Why "Odinson"?
 
