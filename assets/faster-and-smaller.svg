@@ -1,6 +1,6 @@
 <svg role="img" aria-labelledby="chart-title chart-description" xmlns="http://www.w3.org/2000/svg" width="960" height="1222" viewBox="0 0 960 1222">
   <title id="chart-title">Odinson against System.Text.Json: up to 9.8 times faster, in a fifth of the size</title>
-  <desc id="chart-description">Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 29 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.0 and 9.4 microseconds; writing the order 1.2 and 3.0 microseconds; reading a large object 59 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 859 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 370 and 2,018 KB when compiled for size, uncompressed.</desc>
+  <desc id="chart-description">Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 29 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.0 and 9.4 microseconds; writing the order 1.2 and 3.0 microseconds; reading a large object 59 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 868 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 375 and 2,018 KB when compiled for size, uncompressed.</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1026"/><stop offset="1" stop-color="#17224f"/></linearGradient>
     <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#ffc93c"/></linearGradient>
@@ -86,23 +86,23 @@
   <text x="60" y="926" class="section">SIZE OF A COMPLETE WEBASSEMBLY PROGRAM</text>
   <text x="60" y="958" class="label">30 record types, compiled for speed</text>
   <text x="60" y="987" class="name">Odinson</text>
-  <path d="M210 972h98.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-98.2z" fill="url(#bolt)"/>
-  <text x="322.2" y="987.5" class="value">859 KB</text>
+  <path d="M210 972h99.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-99.3z" fill="url(#bolt)"/>
+  <text x="323.3" y="987.5" class="value">868 KB</text>
   <text x="60" y="1013" class="name">System.Text.Json</text>
   <path d="M210 998h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
   <text x="740.0" y="1013.5" class="value">4,371 KB</text>
-  <text x="900" y="994" class="gain">5.1×</text>
+  <text x="900" y="994" class="gain">5.0×</text>
   <text x="900" y="1014" class="name" text-anchor="end">smaller</text>
   <text x="60" y="1050" class="label">30 record types, compiled for size</text>
   <text x="60" y="1079" class="name">Odinson</text>
-  <path d="M210 1064h91.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-91.3z" fill="url(#bolt)"/>
-  <text x="315.3" y="1079.5" class="value">370 KB</text>
+  <path d="M210 1064h92.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-92.6z" fill="url(#bolt)"/>
+  <text x="316.6" y="1079.5" class="value">375 KB</text>
   <text x="60" y="1105" class="name">System.Text.Json</text>
   <path d="M210 1090h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
   <text x="740.0" y="1105.5" class="value">2,018 KB</text>
-  <text x="900" y="1086" class="gain">5.5×</text>
+  <text x="900" y="1086" class="gain">5.4×</text>
   <text x="900" y="1106" class="name" text-anchor="end">smaller</text>
   <text x="60" y="1158" class="muted" font-size="12.5">Time: Intel Core i7-7820HQ, .NET 11 Native AOT, from UTF-8 to the object and back into a buffer that is used again.</text>
   <text x="60" y="1176" class="muted" font-size="12.5">Memory: with the objects you asked for. The large object takes 54 and 55 KB, as it is mostly those. Writing allocates nothing.</text>
-  <text x="60" y="1194" class="muted" font-size="12.5">Size: uncompressed. With Brotli 11, 141 KB against 336 KB compiled for speed and 109 KB against 277 KB compiled for size.</text>
+  <text x="60" y="1194" class="muted" font-size="12.5">Size: uncompressed. With Brotli 11, 143 KB against 336 KB compiled for speed and 111 KB against 277 KB compiled for size.</text>
 </svg>
