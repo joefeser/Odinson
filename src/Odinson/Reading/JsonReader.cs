@@ -273,6 +273,29 @@ public ref partial struct JsonReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     public bool SkipToName(ulong filter, out ReadOnlySpan<byte> name)
     {
+        // A short value and the name after it are passed in one step.
+        do
+        {
+            if (!TryStep(out name))
+            {
+                if (ValueWalker.CanFindNames && _isWalkable)
+                    return Jump(filter, out name);
+                Skip();
+                if (!NextMember())
+                    return false;
+                name = ReadName();
+            }
+
+            if (NameFilter.MayHold(filter, name))
+                return true;
+        }
+        while (!ValueWalker.CanFindNames || !_isWalkable);
+        return Jump(filter, out name);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryStep(out ReadOnlySpan<byte> name)
+    {
         ReadOnlySpan<byte> json = _json;
         int end = MemberWalker.FindValueEnd(json, _position);
         if (end != MemberWalker.NotFound)
@@ -282,13 +305,24 @@ public ref partial struct JsonReader
             {
                 _position = quote + 2;
                 name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
-                if (NameFilter.MayHold(filter, name.Length, json[start]))
-                    return true;
+                return true;
             }
         }
 
-        // What it does not like comes before the next wanted member, so no later walk would get past it either.
-        int found = _isWalkable ? ValueWalker.FindName(json, _position, MaxDepth - _depth + 1, filter) : ValueWalker.NotFound;
+        name = default;
+        return false;
+    }
+
+    private bool Jump(ulong filter, out ReadOnlySpan<byte> name)
+    {
+        int found = ValueWalker.FindName(_json, _position, MaxDepth - _depth + 1, filter);
+        if (found == ValueWalker.NotFound)
+        {
+            // What it does not like comes before the next wanted member, so no later jump would get past it either.
+            _isWalkable = false;
+            return SkipToName(filter, out name);
+        }
+
         if (found > ValueWalker.NotFound)
         {
             _position = found;
@@ -297,18 +331,9 @@ public ref partial struct JsonReader
             return false;
         }
 
-        if (found != ValueWalker.NotFound)
-        {
-            _position = ~found;
-            name = ReadName();
-            return true;
-        }
-
-        _isWalkable = false;
-        Skip();
-        bool any = NextMember();
-        name = any ? ReadName() : default;
-        return any;
+        _position = ~found;
+        name = ReadName();
+        return true;
     }
 
     // Finds the error and its place, or the end of a value that is neither an object nor an array.

@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 
 namespace Odinson.Reading;
@@ -16,6 +17,10 @@ namespace Odinson.Reading;
 internal static class ValueWalker
 {
     public const int NotFound = -1;
+
+    // Looking for names in the same walk needs more registers than other processors have: there it is faster to go from member to
+    // member.
+    public static bool CanFindNames => AdvSimd.IsSupported;
 
     private const ulong OddBits = 0xAAAAAAAAAAAAAAAA;
 
@@ -54,38 +59,41 @@ internal static class ValueWalker
             ulong strings = Toggle(quotes) ^ inString;
             inString = (ulong)((long)strings >> 63);
 
+            // Nothing but text, which changes nothing.
+            if (strings == ulong.MaxValue && (quotes | escaped | block.Controls) == 0)
+                continue;
+
             // A string and a number or word are tokens where they begin.
-            ulong commas = block.Commas & ~strings, colons = block.Colons & ~strings, opens = block.Opens & ~strings, closes = block.Closes & ~strings;
+            block.FindTokens(~strings, out ulong separators, out ulong commas, out ulong colons, out ulong brackets, out ulong opens, out ulong closes);
             ulong texts = quotes & strings;
-            ulong others = ~(block.Spaces | commas | colons | opens | closes | quotes | strings);
+            ulong others = ~(block.Spaces | separators | brackets | quotes | strings);
             ulong scalars = others & ~(others << 1 | wasScalar);
             wasScalar = others >> 63;
 
-            ulong gaps = ~(commas | colons | opens | closes | texts | scalars);
+            ulong begins = texts | scalars | opens;
+            ulong tokens = begins | separators | closes;
 
             // After a comma or colon, and after a comma or opening bracket, where an object has its names. After a comma it is both.
-            ulong afterSeparator = FindNext(commas | colons, gaps, ref isAfterSeparator);
-            ulong names = FindNext(commas | opens, gaps, ref isBeforeName);
-            ulong afterName = FindNext(names & texts, gaps, ref isAfterName);
+            ulong afterSeparator = FindNext(separators, tokens, ref isAfterSeparator);
+            ulong names = FindNext(commas | opens, tokens, ref isBeforeName);
+            ulong afterName = FindNext(names & texts, tokens, ref isAfterName);
 
-            // A value or name comes after one of these three, and nowhere else. A closing bracket comes after anything but a comma
-            // or colon. A colon comes after a name.
-            ulong valued = names | afterSeparator;
-            ulong wrong = (~valued & (texts | scalars | opens)) | (valued & (commas | colons)) | (closes & afterSeparator) |
-                (colons & ~afterName) | (block.Controls & strings);
+            // A value or name comes after one of these three, and nowhere else. Only a closing bracket may come there too, after an
+            // opening one.
+            ulong wrong = ((names | afterSeparator) ^ begins) & ~(closes & names & ~afterSeparator) | (block.Controls & strings);
 
-            // What only an array may hold: no name where an object has one, or a name without its colon.
-            ulong elements = (names & ~(texts | closes)) | (afterName & ~colons);
+            // What only an array may hold: no name where an object has one. And an object has its colons after names and nowhere else.
+            ulong elements = (names & ~(texts | closes)) | (afterName ^ colons);
             ulong inside = ulong.MaxValue;
             ulong candidates = names & texts;
             int name = NotFound;
-            for (ulong brackets = opens | closes; ; brackets &= brackets - 1)
+            for (; ; brackets &= brackets - 1)
             {
                 // Up to the next bracket, and with it, all is in the same object or array.
                 ulong part = brackets ^ (brackets - 1);
                 if (((objects & 1) != 0 ? elements : colons) is var misplaced && (misplaced & part) != 0)
                     return NotFound;
-                if (filter != 0 && levels == 1)
+                if (CanFindNames && filter != 0 && levels == 1)
                 {
                     name = FindName(block, quotes, candidates & part, ref Unsafe.Add(ref first, place), filter);
                     if (name != NotFound)
@@ -155,14 +163,15 @@ internal static class ValueWalker
         return NotFound;
     }
 
-    // The tokens that come next after some others. Added to the gaps between all tokens, a bit behind a token is carried to
-    // the next one. isNext is the bit that is carried to the next block.
+    // The tokens that come next after some of them. Where one of these is added to itself, a bit is carried over the gap behind it
+    // to the next token. isNext is the bit that is carried to the next block.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong FindNext(ulong tokens, ulong gaps, ref ulong isNext)
+    private static ulong FindNext(ulong some, ulong tokens, ref ulong isNext)
     {
-        ulong sum = gaps + (tokens << 1 | isNext);
-        isNext = tokens >> 63 | (sum < gaps ? 1UL : 0);
-        return sum & ~gaps;
+        ulong carriers = some | ~tokens;
+        ulong sum = carriers + some + isNext;
+        isNext = (some | (carriers & ~sum)) >> 63;
+        return sum & tokens;
     }
 
     // Fewer than 64 bytes, with spaces after them.

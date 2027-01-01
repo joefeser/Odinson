@@ -11,16 +11,20 @@ internal readonly struct ByteBlock
 {
     public const int Length = 64;
 
-    private ByteBlock(ulong quotes, ulong backslashes, ulong controls, ulong commas, ulong colons, ulong opens, ulong closes, ulong spaces)
+    // With AVX2 all separators and brackets, the brackets with other bytes, and the colons and opening brackets with other bytes.
+    // Otherwise the commas, colons, opening and closing brackets.
+    private readonly ulong _first, _second, _third, _fourth;
+
+    private ByteBlock(ulong quotes, ulong backslashes, ulong controls, ulong spaces, ulong first, ulong second, ulong third, ulong fourth)
     {
         Quotes = quotes;
         Backslashes = backslashes;
         Controls = controls;
-        Commas = commas;
-        Colons = colons;
-        Opens = opens;
-        Closes = closes;
         Spaces = spaces;
+        _first = first;
+        _second = second;
+        _third = third;
+        _fourth = fourth;
     }
 
     public ulong Quotes { get; }
@@ -30,17 +34,33 @@ internal readonly struct ByteBlock
     // All bytes below the space.
     public ulong Controls { get; }
 
-    public ulong Commas { get; }
-
-    public ulong Colons { get; }
-
-    // Braces and brackets.
-    public ulong Opens { get; }
-
-    public ulong Closes { get; }
-
     // Tabs and line ends too.
     public ulong Spaces { get; }
+
+    // Commas and colons, braces and brackets, where outside has a bit.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void FindTokens(ulong outside, out ulong separators, out ulong commas, out ulong colons, out ulong brackets, out ulong opens, out ulong closes)
+    {
+        if (Avx2.IsSupported)
+        {
+            // Two control characters look like a comma and a colon to the table.
+            ulong all = _first & outside & ~Controls;
+            brackets = all & _second;
+            separators = all & ~_second;
+            commas = separators & ~_third;
+            colons = separators & _third;
+            opens = brackets & _third;
+            closes = brackets & ~_third;
+            return;
+        }
+
+        commas = _first & outside;
+        colons = _second & outside;
+        opens = _third & outside;
+        closes = _fourth & outside;
+        separators = commas | colons;
+        brackets = opens | closes;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ByteBlock Read(ref byte source)
@@ -58,17 +78,18 @@ internal readonly struct ByteBlock
 
         // Bit 5 set makes each bracket the brace above it.
         Vector256<byte> spaces = Vector256.Create(Vector128.Create((byte)' ', 0, 0, 0, 0, 0, 0, 0, 0, (byte)'\t', (byte)'\n', 0, 0, (byte)'\r', 0, 0));
-        Vector256<byte> comma = Vector256.Create((byte)','), colon = Vector256.Create((byte)':'), open = Vector256.Create((byte)'{'), close = Vector256.Create((byte)'}');
-        Vector256<byte> bit = Vector256.Create((byte)32), braceA = a | bit, braceB = b | bit;
+        // By the low half of the byte. Both are no token where the table has 0, which has no bit 5.
+        Vector256<byte> tokens = Vector256.Create(Vector128.Create(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)':', (byte)'{', (byte)',', (byte)'}', 0, 0));
+        Vector256<byte> bit = Vector256.Create((byte)32);
         return new ByteBlock(
             Join(Vector256.Equals(a, quote), Vector256.Equals(b, quote)),
             Join(Vector256.Equals(a, backslash), Vector256.Equals(b, backslash)),
             Join(Vector256.Equals(Vector256.Min(a, last), a), Vector256.Equals(Vector256.Min(b, last), b)),
-            Join(Vector256.Equals(a, comma), Vector256.Equals(b, comma)),
-            Join(Vector256.Equals(a, colon), Vector256.Equals(b, colon)),
-            Join(Vector256.Equals(braceA, open), Vector256.Equals(braceB, open)),
-            Join(Vector256.Equals(braceA, close), Vector256.Equals(braceB, close)),
-            Join(Vector256.Equals(Avx2.Shuffle(spaces, a), a), Vector256.Equals(Avx2.Shuffle(spaces, b), b)));
+            Join(Vector256.Equals(Avx2.Shuffle(spaces, a), a), Vector256.Equals(Avx2.Shuffle(spaces, b), b)),
+            Join(Vector256.Equals(Avx2.Shuffle(tokens, a), a | bit), Vector256.Equals(Avx2.Shuffle(tokens, b), b | bit)),
+            Join(a + a, b + b), // Bit 6, which brackets have and separators do not.
+            Join(Vector256.ShiftLeft(a.AsUInt16(), 6).AsByte(), Vector256.ShiftLeft(b.AsUInt16(), 6).AsByte()), // Bit 1.
+            0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -84,11 +105,11 @@ internal readonly struct ByteBlock
             Join(Vector128.Equals(a, quote), Vector128.Equals(b, quote), Vector128.Equals(c, quote), Vector128.Equals(d, quote)),
             Join(Vector128.Equals(a, backslash), Vector128.Equals(b, backslash), Vector128.Equals(c, backslash), Vector128.Equals(d, backslash)),
             Join(Vector128.LessThan(a, space), Vector128.LessThan(b, space), Vector128.LessThan(c, space), Vector128.LessThan(d, space)),
+            Join(Has(wa, white), Has(wb, white), Has(wc, white), Has(wd, white)),
             Join(Has(wa, comma), Has(wb, comma), Has(wc, comma), Has(wd, comma)),
             Join(Has(wa, colon), Has(wb, colon), Has(wc, colon), Has(wd, colon)),
             Join(Has(wa, open), Has(wb, open), Has(wc, open), Has(wd, open)),
-            Join(Has(wa, close), Has(wb, close), Has(wc, close), Has(wd, close)),
-            Join(Has(wa, white), Has(wb, white), Has(wc, white), Has(wd, white)));
+            Join(Has(wa, close), Has(wb, close), Has(wc, close), Has(wd, close)));
     }
 
     // ARM64 has no instruction that takes a bit from each byte. Here every byte becomes eight answers, one in each bit, and
@@ -128,8 +149,8 @@ internal readonly struct ByteBlock
         Vector128<ulong> brackets = AdvSimd.ShiftLeftAndInsert(evenAfter, oddAfter, 4).AsUInt64(), others = AdvSimd.ShiftRightAndInsert(oddAfter, evenAfter, 4).AsUInt64();
         return new ByteBlock(
             AdvSimd.ShiftRightLogicalNarrowingLower(quotes.AsUInt16(), 4).AsUInt64().ToScalar(),
-            others.ToScalar(), others.GetElement(1), separators.ToScalar(), separators.GetElement(1),
-            brackets.ToScalar(), brackets.GetElement(1), (spaces | Vector128.Shuffle(spaces, Vector128.Create(1UL, 0))).ToScalar());
+            others.ToScalar(), others.GetElement(1), (spaces | Vector128.Shuffle(spaces, Vector128.Create(1UL, 0))).ToScalar(),
+            separators.ToScalar(), separators.GetElement(1), brackets.ToScalar(), brackets.GetElement(1));
     }
 
     // Each half of a byte names groups: 1 the comma, 2 the colon, 4 and 8 what opens and closes, 16 the space,
