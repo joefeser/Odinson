@@ -23,6 +23,18 @@ internal enum WriteMode
     Never,
 }
 
+// The type that declares an init-only setter, and the setter's value. The runtime finds the setter of a generic type only by
+// its open form, such as Page<T> and T[], from a class with the same type parameters.
+internal sealed record InitSetterModel(string OwnerName, string ValueName, bool IsOwnerValueType)
+{
+    // Such as <T>, with the arguments that stand for it and its constraints. Empty if the type is not generic.
+    public string Parameters { get; init; } = string.Empty;
+
+    public string Arguments { get; init; } = string.Empty;
+
+    public string Constraints { get; init; } = string.Empty;
+}
+
 // ClrName is ready to stand in code. DefaultValue is the constructor parameter's, as code.
 internal sealed record MemberModel(string ClrName, string JsonName, ValueModel Value)
 {
@@ -35,10 +47,8 @@ internal sealed record MemberModel(string ClrName, string JsonName, ValueModel V
     // Whether assigning it runs no code of the user.
     public bool IsPlain { get; init; }
 
-    // The type that declares the member if its setter is init-only and has to be called on the finished object.
-    public string? InitOwner { get; init; }
-
-    public bool IsInitOwnerValueType { get; init; }
+    // Set if the setter is init-only and has to be called on the finished object.
+    public InitSetterModel? InitSetter { get; init; }
 
     public string DefaultValue { get; init; } = "default!";
 

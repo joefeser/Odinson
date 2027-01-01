@@ -186,8 +186,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             IsRequired = read != ReadMode.None && (found.IsRequired || found.Attributes.Has("JsonRequired")),
             IsPlain = found.IsPlain,
             DefaultValue = parameter is null ? "default!" : DefaultValueFormatter.Format(parameter),
-            InitOwner = read == ReadMode.Assignment && found.IsInitOnly ? SymbolNames.Of(found.Symbol.ContainingType) : null,
-            IsInitOwnerValueType = found.Symbol.ContainingType.IsValueType,
+            InitSetter = read == ReadMode.Assignment && found.IsInitOnly ? InitSetterReader.Read((IPropertySymbol)found.Symbol) : null,
             ParameterIndex = parameter?.Ordinal ?? -1,
         };
     }

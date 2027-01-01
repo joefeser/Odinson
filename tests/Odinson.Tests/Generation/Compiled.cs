@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -34,6 +35,7 @@ internal sealed class Compiled
     private readonly CSharpParseOptions _options;
     private Compilation _compilation;
     private GeneratorDriver _driver;
+    private byte[]? _library;
 
     public Compiled(string source, LanguageVersion version = LanguageVersion.CSharp14)
         : this(source, version, Usings)
@@ -56,7 +58,7 @@ internal sealed class Compiled
         Assert.Empty(first.Problems);
         using var image = new MemoryStream();
         first.Emit(image, "Library");
-        return new(source, LanguageVersion.CSharp14, [Usings], [MetadataReference.CreateFromImage(image.ToArray())]);
+        return new(source, LanguageVersion.CSharp14, [Usings], [MetadataReference.CreateFromImage(image.ToArray())]) { _library = image.ToArray() };
     }
 
     private Compiled(string source, LanguageVersion version, params string[] others)
@@ -101,7 +103,11 @@ internal sealed class Compiled
     {
         using var image = new MemoryStream();
         Emit(image, "Sample");
-        return Assembly.Load(image.ToArray());
+        image.Position = 0;
+        var context = new AssemblyLoadContext(null);
+        if (_library is not null)
+            context.LoadFromStream(new MemoryStream(_library));
+        return context.LoadFromStream(image);
     }
 
     private void Emit(MemoryStream image, string name)

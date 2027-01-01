@@ -33,8 +33,7 @@ internal sealed class ExtraMemberReader(JsonAttributes type)
         {
             Read = ReadMode.Assignment,
             IsPlain = found.IsPlain,
-            InitOwner = found.IsInitOnly ? SymbolNames.Of(found.Symbol.ContainingType) : null,
-            IsInitOwnerValueType = found.Symbol.ContainingType.IsValueType,
+            InitSetter = found.IsInitOnly ? InitSetterReader.Read((IPropertySymbol)found.Symbol) : null,
         };
 
     private static bool IsDictionary(ITypeSymbol type) =>
