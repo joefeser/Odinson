@@ -327,6 +327,11 @@ secret
 The conditions are `Always`, `WhenWriting`, `WhenReading`, `WhenWritingNull`,
 `WhenWritingDefault` and `Never`.
 
+To keep a member from ever getting a value from JSON, use plain `[JsonIgnore]`. `WhenReading` does
+that for properties and fields, but not for a parameter of the constructor, such as one of a
+record: the constructor needs a value for each, and takes the one in the JSON. That is as in
+System.Text.Json.
+
 ### For all members of a type
 
 `DefaultIgnoreCondition` leaves out every member that is null, without an attribute on each:

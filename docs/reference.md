@@ -189,3 +189,4 @@ The other public methods of both types are for the generated code.
 | ODIN020 | A warning: a listed type has a method of its own with the name of one of Odinson's, and C# calls that one | Call Odinson's in a type with `[Json]` that has the listed one as a member |
 | ODIN021 | A condition of `Always` for all members of a type | Use another condition, or remove `[Json]` from the type |
 | ODIN022 | A warning: `WhenWriting` or `WhenReading` is the `DefaultIgnoreCondition`, where System.Text.Json gives it no effect | From .NET 11 on, put `[JsonIgnore(Condition = ...)]` on the type. Before, on the members |
+| ODIN023 | The name in `[JsonPropertyName]` has half of a surrogate pair, such as `"a\ud800"`, which JSON in UTF-8 can't hold | Write the whole pair, or another name |

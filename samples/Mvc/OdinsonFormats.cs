@@ -44,6 +44,8 @@ public sealed class OdinsonFormats
         {
             _formats = formats;
             SupportedMediaTypes.Add("application/json");
+            SupportedMediaTypes.Add("text/json");
+            SupportedMediaTypes.Add("application/*+json");
         }
 
         protected override bool CanReadType(Type type) => _formats.ContainsKey(type);

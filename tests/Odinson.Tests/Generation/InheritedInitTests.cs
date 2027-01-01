@@ -82,6 +82,111 @@ public sealed class InheritedInitTests
         Assert.Equal($$"""{"X":{{json}}}""", Run(compiled));
     }
 
+    [Fact]
+    public void AShadowedTypeParameterInNestedGenericBases()
+    {
+        var compiled = new Compiled("""
+            #pragma warning disable CS0693
+            public class Outer<T> where T : class, System.IComparable<T>
+            {
+                public class Base
+                {
+                    public T? OuterValue { get; init; }
+                }
+
+                public class Middle<U> : Base where U : T
+                {
+                    public class Inner<T> : Base where T : struct, System.IComparable<T>
+                    {
+                        public U? FromMiddle { get; init; }
+                        public T? FromInner { get; init; }
+                        public List<T?>? Items { get; init; }
+                        public Dictionary<T, int>? Counts { get; init; }
+                    }
+                }
+            }
+            [Json] public partial class A : Outer<string>.Middle<string>.Inner<int>;
+            public static class S
+            {
+                public static string Run() => A.FromJson("{\"OuterValue\":\"o\",\"FromMiddle\":\"a\",\"FromInner\":7,\"Items\":[1,null],\"Counts\":{\"2\":3}}")!.ToJson();
+            }
+            """);
+
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+        Assert.Equal("""{"FromMiddle":"a","FromInner":7,"Items":[1,null],"Counts":{"2":3},"OuterValue":"o"}""", Run(compiled));
+    }
+
+    [Fact]
+    public void ShadowedTypeParametersWithCollidingNamesAndKeywords()
+    {
+        var compiled = new Compiled("""
+            #pragma warning disable CS0693
+            public class Outer<T, T1>
+            {
+                public class Middle<T>
+                {
+                    public class Inner<T, T2>
+                    {
+                        public T? Value { get; init; }
+                        public T2? Other { get; init; }
+                    }
+                }
+            }
+            public class OuterKey<@int>
+            {
+                public class InnerKey<@int>
+                {
+                    public @int? Value { get; init; }
+                }
+            }
+            [Json] public partial class A : Outer<string, double>.Middle<long>.Inner<int, string>;
+            [Json] public partial class B : OuterKey<string>.InnerKey<int>;
+            public static class S
+            {
+                public static string Run() => A.FromJson("{\"Value\":5,\"Other\":\"x\"}")!.ToJson() + B.FromJson("{\"Value\":9}")!.ToJson();
+            }
+            """);
+
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+        string generatedB = compiled.Result.GeneratedSources.Single(static source => source.HintName == "B.Json.g.cs").SourceText.ToString();
+        Assert.Contains("SetterOfValue<@int, int1>", generatedB, StringComparison.Ordinal);
+        Assert.Contains("OuterKey<@int>.InnerKey<int1> target, int1 value", generatedB, StringComparison.Ordinal);
+        Assert.Equal("""{"Value":5,"Other":"x"}{"Value":9}""", Run(compiled));
+    }
+
+    [Fact]
+    public void AShadowedTypeParameterInAnotherAssembly()
+    {
+        Compiled compiled = Compiled.Against("""
+            #pragma warning disable CS0693
+            public class Outer<T> where T : notnull
+            {
+                public class Middle<T> where T : System.IComparable<T>
+                {
+                    public class Inner<U>
+                    {
+                        public T? MiddleValue { get; init; }
+                        public U? InnerValue { get; init; }
+                        public Dictionary<T, U[]>? Both { get; init; }
+                    }
+                }
+            }
+            """,
+            """
+            [Json] public partial class A : Outer<string>.Middle<long>.Inner<int>;
+            public static class S
+            {
+                public static string Run() => A.FromJson("{\"MiddleValue\":4,\"InnerValue\":5,\"Both\":{\"6\":[7,8]}}")!.ToJson();
+            }
+            """);
+
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+        Assert.Equal("""{"MiddleValue":4,"InnerValue":5,"Both":{"6":[7,8]}}""", Run(compiled));
+    }
+
     private static string Quote(string text) => $"\"{text.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
 
     private static string Run(Compiled compiled)

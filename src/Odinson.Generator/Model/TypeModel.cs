@@ -23,6 +23,9 @@ internal sealed record TypeModel(string TypeName, string FileName, bool IsValueT
     // A constructor with parameters, or none.
     public bool HasConstructorParameters { get; init; }
 
+    // For the parameters whose members are not read.
+    public EquatableArray<ConstantArgumentModel> ConstantArguments { get; init; }
+
     public bool RejectsUnknownMembers { get; init; }
 
     // The dictionary that keeps unknown members.
