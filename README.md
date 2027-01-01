@@ -2,7 +2,7 @@
 
 <h3 align="center">Every other JSON library is doomed.</h3>
 
-<p align="center">Put <code>[Json]</code> on a type. Get the parser you would have written by hand.</p>
+<p align="center">Put <code>[Json]</code> on a type. Get the parser a performance expert would write for it.</p>
 
 <p align="center">
 <a href="https://www.nuget.org/packages/Odinson"><img src="https://img.shields.io/nuget/v/Odinson" alt="NuGet"></a>
@@ -35,6 +35,107 @@ for exactly the types you marked, and you can step into every line of it.
 [Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
 
 <p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 28 ns with Odinson and 282 ns with System.Text.Json; reading an order with eight lines 2.1 and 9.1 microseconds; writing the order 1.2 and 3.2 microseconds; reading a large object 60 and 204 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 868 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 375 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
+
+## The code you get
+
+This is the reader for the `Order` above, exactly as Odinson generates it. Only the
+namespaces are left out.
+
+<!-- generated -->
+```csharp
+public static Order ReadJson(ref JsonReader reader)
+{
+    int valueId = default!;
+    string valueCustomer = default!;
+    decimal valueTotal = default!;
+    for (bool more = reader.StartObject(); more; more = reader.NextMember())
+    {
+        if (reader.TryReadName("\"Id\":"u8))
+            goto ReadId;
+
+        ReadOnlySpan<byte> name = reader.ReadName();
+        switch (name.Length)
+        {
+            case 2:
+                if (SequenceEqual(name, "Id"u8))
+                    goto ReadId;
+                break;
+            case 5:
+                if (SequenceEqual(name, "Total"u8))
+                    goto ReadTotal;
+                break;
+            case 8:
+                if (SequenceEqual(name, "Customer"u8))
+                    goto ReadCustomer;
+                break;
+        }
+
+        reader.Skip();
+        continue;
+
+        ReadId:
+        {
+            valueId = (int)reader.ReadSigned(int.MaxValue);
+        }
+        if (!reader.TryReadName(",\"Customer\":"u8))
+            continue;
+
+        ReadCustomer:
+        {
+            valueCustomer = reader.ReadStringOrNull();
+        }
+        if (!reader.TryReadName(",\"Total\":"u8))
+            continue;
+
+        ReadTotal:
+        {
+            valueTotal = reader.ReadDecimal();
+        }
+    }
+
+    if (reader.Failed)
+        return default!;
+    var result = new Order(valueId, valueCustomer, valueTotal);
+    return result;
+}
+```
+
+It tries the property that should come next first. JSON in the usual order goes from label
+to label and never reaches the `switch`. Nothing is looked up or boxed, and the `JsonReader`
+it calls finds the end of a string and skips what you don't need many bytes at a time, with
+SIMD.
+
+<details>
+<summary>The writer</summary>
+
+<!-- generated -->
+```csharp
+public void WriteJson(ref JsonWriter writer)
+{
+    if (!writer.PutStart((byte)'{'))
+        return;
+
+    {
+        writer.PutRaw("\"Id\":"u8);
+        writer.PutSigned(this.Id);
+    }
+    {
+        writer.PutRaw(",\"Customer\":"u8);
+        writer.PutStringOrNull(this.Customer);
+    }
+    {
+        writer.PutRaw(",\"Total\":"u8);
+        writer.PutDecimal(this.Total);
+    }
+
+    writer.PutEnd((byte)'}');
+}
+```
+
+</details>
+
+To read the code for your own types, go to the definition of `FromJson` in your editor, or
+set `EmitCompilerGeneratedFiles` to `true` in the project and look in its `obj` folder.
 
 ## Less work, less time
 

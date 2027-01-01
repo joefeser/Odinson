@@ -1,7 +1,7 @@
 # Odinson
 
-Lightning-fast JSON for .NET. Put `[Json]` on a type and get the reader and writer you
-would have written by hand.
+Lightning-fast JSON for .NET. Put `[Json]` on a type and get the reader and writer a
+performance expert would write for it.
 
 ```csharp
 using Odinson;

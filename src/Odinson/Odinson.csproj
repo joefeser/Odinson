@@ -10,7 +10,7 @@
     <PackageId>Odinson</PackageId>
     <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
     <Authors>Zion Sati</Authors>
-    <Description>Lightning-fast JSON for .NET. Put [Json] on a type and get the reader and writer you would have written by hand: generated C# without reflection, for any .NET 10 app, Native AOT and WebAssembly included.</Description>
+    <Description>Lightning-fast JSON for .NET. Put [Json] on a type and get the reader and writer a performance expert would write for it: generated C# without reflection, for any .NET 10 app, Native AOT and WebAssembly included.</Description>
     <PackageTags>json;source-generator;serializer;parser;aot;trimming;utf8;performance</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
