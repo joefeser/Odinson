@@ -54,6 +54,7 @@ public static Order ReadJson(ref JsonReader reader)
             goto ReadId;
 
         ReadOnlySpan<byte> name = reader.ReadName();
+        Find:
         switch (name.Length)
         {
             case 2:
@@ -70,8 +71,9 @@ public static Order ReadJson(ref JsonReader reader)
                 break;
         }
 
-        reader.Skip();
-        continue;
+        if (reader.SkipToName(out name))
+            goto Find;
+        break;
 
         ReadId:
         {

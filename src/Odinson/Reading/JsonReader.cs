@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Odinson.Reading;
 
@@ -261,6 +262,33 @@ public ref partial struct JsonReader
         }
 
         SkipByTokens();
+    }
+
+    /// <summary>Passes over a member's value and reads the next member's name and its colon. False at the object's end.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public bool SkipToName(out ReadOnlySpan<byte> name)
+    {
+        ReadOnlySpan<byte> json = _json;
+        int end = MemberWalker.FindValueEnd(json, _position);
+        if (end == MemberWalker.NotFound)
+        {
+            Skip();
+            end = _position;
+        }
+
+        int quote = MemberWalker.FindNameEnd(json, end, out int start);
+        if (quote != MemberWalker.NotFound)
+        {
+            _position = quote + 2;
+            name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
+            return true;
+        }
+
+        _position = end;
+        bool any = NextMember();
+        name = any ? ReadName() : default;
+        return any;
     }
 
     // Finds the error and its place, or the end of a value that is neither an object nor an array.

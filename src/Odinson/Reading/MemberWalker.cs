@@ -1,0 +1,93 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+
+namespace Odinson.Reading;
+
+// Goes from one member to the next as most documents have them: nothing between them, or one space after a colon and a line's
+// end with spaces after a comma. Whatever is different it leaves to the reader.
+internal static class MemberWalker
+{
+    public const int NotFound = 0;
+
+    // The end of a string, a word or a short number that stands here or after one space.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int FindValueEnd(ReadOnlySpan<byte> json, int position)
+    {
+        if (json.Length - position <= Vector128<byte>.Count)
+            return NotFound;
+        if (At(json, position) == ' ')
+            position++;
+        if (At(json, position) == '"')
+            return FindQuote(json, position + 1) is > NotFound and int quote ? quote + 1 : NotFound;
+        return ValueWalker.MeasureShort(json, position) is > 0 and int length ? position + length : NotFound;
+    }
+
+    // position is a value's end. start becomes the first byte of the next member's name, and the result is its closing quote's
+    // index, which a colon follows.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int FindNameEnd(ReadOnlySpan<byte> json, int position, out int start)
+    {
+        start = 0;
+        if (json.Length - position <= Vector128<byte>.Count + 2 || At(json, position) != ',')
+            return NotFound;
+        position++;
+        if (At(json, position) != '"')
+        {
+            position += At(json, position) == '\n' ? 1 + CountSpaces(json, position + 1) : 1;
+            if (At(json, position) != '"')
+                return NotFound;
+        }
+
+        start = position + 1;
+        int quote = FindQuote(json, start);
+        return quote != NotFound && quote + 1 < json.Length && At(json, quote + 1) == ':' ? quote : NotFound;
+    }
+
+    // At most 16.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CountSpaces(ReadOnlySpan<byte> json, int position)
+    {
+        Vector128<byte> others = ~Vector128.Equals(Read(json, position), Vector128.Create((byte)' '));
+        return FirstOf(others, Vector128<byte>.Count);
+    }
+
+    // The quote that ends a string without escapes.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FindQuote(ReadOnlySpan<byte> json, int position)
+    {
+        for (; json.Length - position >= Vector128<byte>.Count; position += Vector128<byte>.Count)
+        {
+            Vector128<byte> bytes = Read(json, position);
+            int stop = FirstOf(Vector128.Equals(bytes, Vector128.Create((byte)'"')) | Vector128.Equals(bytes, Vector128.Create((byte)'\\')) |
+                Vector128.LessThan(bytes, Vector128.Create((byte)' ')), Vector128<byte>.Count);
+            if (stop != Vector128<byte>.Count)
+                return At(json, position + stop) == '"' ? position + stop : NotFound;
+        }
+
+        return NotFound;
+    }
+
+    // The first byte with all bits set, or otherwise.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FirstOf(Vector128<byte> bytes, int otherwise)
+    {
+        if (AdvSimd.IsSupported)
+        {
+            // Four bits for each byte.
+            ulong halves = AdvSimd.ShiftRightLogicalNarrowingLower(bytes.AsUInt16(), 4).AsUInt64().ToScalar();
+            return halves == 0 ? otherwise : BitOperations.TrailingZeroCount(halves) >> 2;
+        }
+
+        uint bits = bytes.ExtractMostSignificantBits();
+        return bits == 0 ? otherwise : BitOperations.TrailingZeroCount(bits);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte At(ReadOnlySpan<byte> json, int position) => Unsafe.Add(ref MemoryMarshal.GetReference(json), position);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> Read(ReadOnlySpan<byte> json, int position) => Vector128.LoadUnsafe(ref MemoryMarshal.GetReference(json), (nuint)position);
+}

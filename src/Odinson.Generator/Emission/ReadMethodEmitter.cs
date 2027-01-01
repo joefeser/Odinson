@@ -70,6 +70,8 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             if (members.Length > 0)
                 EmitFirst(members[0]);
             code.Line("global::System.ReadOnlySpan<byte> name = reader.ReadName();");
+            if (SkipsToNames(members))
+                code.Line("Find:");
             if (members.Length > 0)
                 EmitSwitch(members);
             foreach (string name in _unread)
@@ -82,6 +84,17 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         }
 
         code.Line();
+        if (SkipsToNames(members))
+        {
+            code.Line("if (reader.SkipToName(out name))");
+            code.Line("    goto Find;");
+            code.Line("break;");
+            EmitMembers(members);
+            code.Close();
+            code.Line();
+            return;
+        }
+
         code.Line(type.RejectsUnknownMembers ? "reader.FailUnknown();"
             : type.ExtraMembers is not null ? $"{ExtraMembers}.Read(ref reader, name, ref extra);"
             : "reader.Skip();");
@@ -94,6 +107,9 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Close();
         code.Line();
     }
+
+    // Members that no one wants often come in a row.
+    private bool SkipsToNames(MemberModel[] members) => members.Length > 0 && !type.RejectsUnknownMembers && type.ExtraMembers is null;
 
     private void EmitSwitch(MemberModel[] members)
     {

@@ -183,6 +183,7 @@ ref struct Odinson.JsonReader
   hidden UInt64 ReadUnsigned(UInt64 maximum)
   hidden UInt64 ReadUnsignedKey(UInt64 maximum)
   hidden Void Skip()
+  hidden Boolean SkipToName(out ReadOnlySpan<Byte> name)
   Void SkipValue()
   hidden Boolean StartArray()
   hidden JsonConverterCall StartConverter()
