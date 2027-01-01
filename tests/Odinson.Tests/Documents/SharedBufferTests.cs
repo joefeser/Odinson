@@ -158,7 +158,7 @@ public sealed class SharedBufferTests
     {
         for (int count = 90; count < 130; count++)
         {
-            string text = string.Concat(Enumerable.Repeat("\u65E5\u672Csecret\u00E9", count / 3)) + new string('s', count % 17);
+            string text = string.Concat(Enumerable.Repeat("\u65E5\u672C~~~~~~\u00E9", count / 3)) + new string('~', count % 17);
 
             // A single byte of 255 is not UTF-8.
             byte[] raw = [.. Encoding.UTF8.GetBytes(text), .. Encoding.Latin1.GetBytes(end), .. Encoding.UTF8.GetBytes(new string('\u672C', 9))];
@@ -170,11 +170,12 @@ public sealed class SharedBufferTests
         }
     }
 
+    // The test host uses the pool too, so a buffer may hold other text.
     private static void AssertEmpty(int size)
     {
         char[][] rented = Rent<char>(size);
         foreach (char[] buffer in rented)
-            Assert.Equal(-1, buffer.AsSpan().IndexOfAnyExcept('\0'));
+            Assert.Equal(-1, buffer.AsSpan().IndexOfAny("\u65E5\u672C~\u00E9\uD800\u00FF"));
         Return(rented);
     }
 
