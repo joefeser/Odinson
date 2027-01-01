@@ -18,9 +18,15 @@ internal static class WhiteSpace
     {
         int next = position;
 
-        // An indentation of more than one level is worth reading as a word.
+        // An indentation of more than one level is worth reading as words.
         if (json.Length - next > sizeof(ulong) && json[next] == '\n' && json[next + 4] == ' ')
-            next += 1 + (BitOperations.TrailingZeroCount(BinaryPrimitives.ReadUInt64LittleEndian(json[(next + 1)..]) ^ EightSpaces) / 8);
+        {
+            next++;
+            int spaces = sizeof(ulong);
+            for (; spaces == sizeof(ulong) && json.Length - next >= sizeof(ulong); next += spaces)
+                spaces = BitOperations.TrailingZeroCount(BinaryPrimitives.ReadUInt64LittleEndian(json[next..]) ^ EightSpaces) >> 3;
+        }
+
         for (; (uint)next < (uint)json.Length; next++)
         {
             byte character = json[next];

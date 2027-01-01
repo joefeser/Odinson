@@ -237,7 +237,8 @@ public ref partial struct JsonReader
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void Skip()
     {
-        if (Peek() is '{' or '[')
+        int next = Peek();
+        if (next is '{' or '[')
         {
             int end = ValueWalker.FindEnd(_json, _position, MaxDepth - _depth);
             if (end != ValueWalker.NotFound)
@@ -245,6 +246,13 @@ public ref partial struct JsonReader
                 _position = end;
                 return;
             }
+        }
+        else if (next > '"')
+        {
+            int length = ValueWalker.MeasureShort(_json, _position);
+            _position += length;
+            if (length != 0)
+                return;
         }
 
         SkipByTokens();

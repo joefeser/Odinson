@@ -74,6 +74,30 @@ public sealed class SkippedValueTests
         }
     }
 
+    // The walker looks at 64 bytes first, then at twice as many each time, up to 2,048. Every kind of token gets to every place
+    // around each of these borders.
+    [Fact]
+    public void TokensAcrossTheBordersOfEachLookHaveTheSameResult()
+    {
+        const string tokens = """{"k\\":"\"\u00e9\\","n":[-12.5e+3,1234567,true,false,null,{}],"s":"日本"}""";
+        foreach (int border in (int[])[64, 192, 448, 960, 1984, 4032, 6080, 8128])
+        {
+            for (int before = border - tokens.Length - 8; before <= border + 2; before++)
+            {
+                if (before < 6)
+                    continue;
+                foreach (string filling in (string[])[new string(' ', before - 1), $"\"{new string('x', before - 4)}\",", $"[{string.Concat(Enumerable.Repeat("1,", (before - 5) / 2))}1],"])
+                {
+                    byte[] json = Encoding.UTF8.GetBytes($"[{filling}{tokens}]");
+                    AssertSame(json, isRight: true);
+                    AssertSame(json.AsSpan(0, json.Length - 1), isRight: false);
+                    json[^2] = (byte)']';
+                    AssertSame(json, isRight: false);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void TheDepthLimitIsTheSame()
     {

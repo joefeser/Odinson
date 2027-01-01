@@ -51,15 +51,23 @@ internal static class IntegerParser
 
     private static ReadOnlySpan<uint> PowersOfTen => [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000];
 
-    // The value of the digits at the start of eight characters, and their number.
-    private static uint ReadEight(ulong characters, out int digits)
+    // How many of eight characters are digits before the first other one.
+    public static int CountDigits(ulong characters)
     {
         // Digits become 0 to 9. Adding 118 then sets the high bit of every other byte. A carry can only reach bytes after one.
         ulong values = characters ^ 0x3030303030303030;
         ulong others = (values | (values + 0x7676767676767676)) & 0x8080808080808080;
-        digits = BitOperations.TrailingZeroCount(others) >> 3;
+        return BitOperations.TrailingZeroCount(others) >> 3;
+    }
+
+    // The value of the digits at the start of eight characters, and their number.
+    private static uint ReadEight(ulong characters, out int digits)
+    {
+        digits = CountDigits(characters);
         if (digits == 0)
             return 0;
+
+        ulong values = characters ^ 0x3030303030303030;
 
         // Zeros take the places before fewer than eight digits. Then pairs, fours and the whole become one number each.
         values <<= 64 - 8 * digits;
