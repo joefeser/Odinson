@@ -58,6 +58,25 @@ internal static class MemberWalker
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FindQuote(ReadOnlySpan<byte> json, int position)
     {
+        if (AdvSimd.IsSupported)
+        {
+            // Names are short, and a word's answer is where it is needed at once.
+            ulong word = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), position));
+            if (json.Length - position >= Vector128<byte>.Count)
+            {
+                ulong stops = FindStops(word);
+                if (stops == 0)
+                    stops = FindStops(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), position += sizeof(ulong))));
+                if (stops != 0)
+                {
+                    position += BitOperations.TrailingZeroCount(stops) >> 3;
+                    return At(json, position) == '"' ? position : NotFound;
+                }
+
+                position += sizeof(ulong);
+            }
+        }
+
         for (; json.Length - position >= Vector128<byte>.Count; position += Vector128<byte>.Count)
         {
             Vector128<byte> bytes = Read(json, position);
@@ -68,6 +87,14 @@ internal static class MemberWalker
         }
 
         return NotFound;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong FindStops(ulong bytes)
+    {
+        const ulong every = 0x0101010101010101;
+        ulong quote = bytes ^ ('"' * every), backslash = bytes ^ ('\\' * every);
+        return (((quote - every) & ~quote) | ((backslash - every) & ~backslash) | ((bytes - (' ' * every)) & ~bytes)) & (0x80 * every);
     }
 
     // The first byte with all bits set, or otherwise.
