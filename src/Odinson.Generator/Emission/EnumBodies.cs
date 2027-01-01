@@ -5,7 +5,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Emission;
 
 // Writes what the methods for enums by name do. Suffix is what the library's methods for one place of a value end in.
-internal sealed class EnumBodies(CodeWriter code, string suffix) : IValueBodies
+internal sealed class EnumBodies(CodeWriter code, Spelling spelling, string suffix) : IValueBodies
 {
     private const string Library = "global::Odinson.Formats.JsonEnum";
 
@@ -13,7 +13,7 @@ internal sealed class EnumBodies(CodeWriter code, string suffix) : IValueBodies
         code.Line($"return unchecked(({value.TypeName}){Library}.Read{suffix}(ref reader, {Names(value.Names!, static name => name)}));");
 
     public void EmitWrite(ValueModel value) =>
-        code.Line($"{Library}.Put{suffix}(ref writer, unchecked((ulong)values), {Names(value.Names!, Literals.Escape)});");
+        code.Line($"{Library}.Put{suffix}(ref writer, unchecked((ulong)values), {Names(value.Names!, spelling.Escape)});");
 
     private static string Names(EnumModel model, System.Func<string, string> spell)
     {
