@@ -34,11 +34,14 @@ internal sealed class DerivedTypesReader(INamedTypeSymbol owner, JsonAttributes 
     public DerivedTypesModel? Read()
     {
         DerivedTypeModel[] types = [.. JsonAttributes.All(owner, Attribute).Select(Read).OfType<DerivedTypeModel>()];
+        string memberName = MemberName(attributes);
         if (types.Length == 0 && attributes.Has(Settings))
             Problem ??= "it lists none with [JsonDerivedType]";
+        else if (types.Length > 0 && !UnicodeText.IsWhole(memberName))
+            Problem ??= "the name of the member that says the type has half of a surrogate pair";
         return types.Length == 0 || Problem is not null
             ? null
-            : new DerivedTypesModel(MemberName(attributes), new EquatableArray<DerivedTypeModel>([.. types]))
+            : new DerivedTypesModel(memberName, new EquatableArray<DerivedTypeModel>([.. types]))
             {
                 Unlisted = _unlisted,
                 IgnoresUnknownNames = attributes.Named<bool>(Settings, "IgnoreUnrecognizedTypeDiscriminators"),
