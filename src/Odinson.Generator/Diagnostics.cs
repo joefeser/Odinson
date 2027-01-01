@@ -57,11 +57,29 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor UnsupportedReferenceHandler = Error("ODIN017", "The reference handler is not supported",
         "'{0}' can't use this ReferenceHandler. Odinson supports IgnoreCycles only. For Preserve, use System.Text.Json.");
 
+    public static readonly DiagnosticDescriptor Misplaced = Error("ODIN018", "[Json] is in the wrong place",
+        "[Json] can't be used like this: {0}");
+
+    public static readonly DiagnosticDescriptor OldLanguageForList = Error("ODIN019", "The language version is too old for a list",
+        "Listing a type with [assembly: Json(typeof(...))] needs C# 14 or later");
+
+    public static readonly DiagnosticDescriptor OwnMethod = new("ODIN020", "The type's own method is called",
+        "'{0}' has a '{1}' of its own, which is called in place of Odinson's", "Odinson", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor IgnoresAll = Error("ODIN021", "The type ignores all its members",
+        "'{0}' can't ignore its members always. Use another JsonIgnoreCondition.");
+
+    public static readonly DiagnosticDescriptor IdleCondition = new("ODIN022", "The condition has no effect",
+        "WhenWriting and WhenReading have no effect as the DefaultIgnoreCondition of '{0}', as in System.Text.Json. Use [JsonIgnore] with them.",
+        "Odinson", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+    public static readonly DiagnosticDescriptor HalfACharacter = Error("ODIN023", "The JSON name is no text",
+        "The JSON name of '{0}' has half of a surrogate pair");
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
         RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
-        MixedReferenceHandling, UnsupportedReferenceHandler,
+        MixedReferenceHandling, UnsupportedReferenceHandler, Misplaced, OldLanguageForList, OwnMethod, IgnoresAll, IdleCondition, HalfACharacter,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

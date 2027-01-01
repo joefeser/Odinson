@@ -6,7 +6,8 @@ other.
 
 ## Steps
 
-1. Add `[Json]` and `partial` to the type, and to the types of its members.
+1. Add `[Json]` and `partial` to the type, and to the types of its members. Put those that can't
+   have it, such as generic ones, [in a list](usage.md#generic-types-and-types-of-other-libraries).
 2. Build. A message says so if a type uses something that Odinson can't do yet, and
    [the list](reference.md#compiler-messages) says what to do about it.
 3. Replace the calls, as in the table below.
@@ -48,7 +49,9 @@ True
 | `JsonSerializer.SerializeAsync(stream, order)` | `order.WriteJsonAsync(stream)` |
 | `JsonSerializer.SerializeAsync(stream, orders)` for a list or an `IAsyncEnumerable` | `Order.WriteJsonArrayAsync(stream, orders)`, with `orders.ToAsyncEnumerable()` for a list |
 | `JsonSerializer.Serialize(utf8JsonWriter, order)` | `order.WriteJson(buffer)`, with the buffer that the writer had |
-| `JsonSerializerContext` and `[JsonSerializable]` | Nothing |
+| `JsonSerializerContext` and `[JsonSerializable(typeof(Order))]` | `[Json]` on the type |
+| `[JsonSerializable(typeof(Page<Order>))]`, for a generic type, a list or a type of another library | [`[assembly: Json(typeof(Page<Order>))]`](usage.md#generic-types-and-types-of-other-libraries), then `Page<Order>.FromJson(json)` and `page.ToJson()` |
+| `[JsonSourceGenerationOptions]` on the context | The same settings in each `[Json]`, as in the next table |
 | `class XConverter : JsonConverter<X>` | [A class with two static methods](usage.md#your-own-formats) |
 | `JsonElement`, `JsonDocument` | [`JsonAny`](usage.md#json-you-dont-know). There is nothing to dispose |
 | `JsonNode`, to change a document | A `[Json]` type with `[JsonExtensionData]` |
@@ -57,7 +60,7 @@ True
 | --- | --- |
 | `PropertyNamingPolicy` | `[Json(PropertyNamingPolicy = …)]` on the type |
 | `UseStringEnumConverter`, or a `JsonStringEnumConverter` in `Converters` | `[Json(UseStringEnumConverter = true)]` on the type |
-| `DefaultIgnoreCondition` | `[JsonIgnore(Condition = …)]` on the members |
+| `DefaultIgnoreCondition` | `[Json(DefaultIgnoreCondition = …)]` on [each type](usage.md#for-all-members-of-a-type) that it is for. The option covers all types at once |
 | `UnmappedMemberHandling` | `[JsonUnmappedMemberHandling]` on the type |
 | `IncludeFields` | `[JsonInclude]` on the fields |
 | `NumberHandling` | [`[JsonNumberHandling]`](usage.md#numbers-in-strings) on the type or the member |
@@ -70,11 +73,12 @@ True
 
 ## What is different
 
-- **You mark types, so they must be yours.** For a type from another library, write your own
-  with the same members, or [a converter](usage.md#your-own-formats).
+- **The types of members aren't found on their own.** Each class or struct needs `[Json]`, or a
+  place [in the list](usage.md#generic-types-and-types-of-other-libraries). The compiler says which
+  are missing.
 - **A type is read and written as it is declared.** For a member of type `object` there are
   [four ways](#members-of-type-object). A generic method needs `where T : IJson<T>`, which
-  every type with `[Json]` fulfills: `JsonAny.From(value).ToJson()` writes any such `T`, and
+  every type with `[Json]` fulfills, and a listed one doesn't: `JsonAny.From(value).ToJson()` writes any such `T`, and
   `JsonAny.FromJson(json).GetValue<T>()` reads it. Types known only at run time stay with
   System.Text.Json.
 - **A collection of your own**, such as a class that derives from `List<int>`, can't have

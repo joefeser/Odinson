@@ -4,8 +4,8 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator.Analysis;
 
-// Reads what [JsonConverter] says about a value of a given type, for code inside another type.
-internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol user)
+// Reads what [JsonConverter] says about a value of a given type, for code inside another type or beside it in the assembly.
+internal sealed class ConverterReader(Compilation compilation, ISymbol user)
 {
     // The last converter that can't be used, and why.
     public (string Converter, string Reason)? Problem { get; private set; }

@@ -4,7 +4,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Analysis;
 
 // Reads the member with [JsonExtensionData], which keeps the members that its type doesn't know.
-internal sealed class ExtraMemberReader(JsonAttributes type)
+internal sealed class ExtraMemberReader(JsonAttributes type, int condition)
 {
     private const string Attribute = "JsonExtensionData";
 
@@ -18,6 +18,8 @@ internal sealed class ExtraMemberReader(JsonAttributes type)
     {
         string? problem = Member is not null ? "the type has another one"
             : type.Argument<int>("JsonUnmappedMemberHandling") == 1 ? "the type rejects unknown members"
+            : !found.Attributes.Has("JsonIgnore") && condition is JsonIgnoreConditions.WhenWriting or JsonIgnoreConditions.WhenReading ?
+                "the type ignores its members when writing or reading"
             : isParameter ? "it is set through the constructor"
             : found.IsRequired || found.Attributes.Has("JsonRequired") ? "it is required"
             : !IsDictionary(found.Type) ? "its type is not Dictionary<string, JsonAny> or IDictionary<string, JsonAny>"

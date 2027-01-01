@@ -1,4 +1,5 @@
-// The C++ side of compare-with-simdjson.sh: the same members into the same objects, with both of simdjson's ways to read.
+// The C++ side of compare-with-simdjson.sh: the same members into the same objects, with both of simdjson's ways to read, and
+// the same objects written.
 #include "simdjson.h"
 #include <algorithm>
 #include <chrono>
@@ -73,31 +74,92 @@ static uint64_t sum(const Tweets &tweets) {
   return sum;
 }
 
-template <class Read> static void measure(const char *name, Read read) {
-  constexpr int rounds = 60, reads_per_round = 20;
+// The names are known to the compiler, which is the fastest way to write them.
+static std::string_view write(builder::string_builder &json, const Tweets &tweets) {
+  json.start_object();
+  json.escape_and_append_with_quotes<"statuses">();
+  json.append_colon();
+  json.start_array();
+  for (const Tweet &tweet : tweets) {
+    if (&tweet != tweets.data()) json.append_comma();
+    json.start_object();
+    json.append_key_value<"created_at">(tweet.created_at);
+    json.append_comma();
+    json.append_key_value<"id">(tweet.id);
+    json.append_comma();
+    json.append_key_value<"text">(tweet.text);
+    json.append_comma();
+    json.escape_and_append_with_quotes<"user">();
+    json.append_colon();
+    const User &user = tweet.user;
+    json.start_object();
+    json.append_key_value<"id">(user.id);
+    json.append_comma();
+    json.append_key_value<"name">(user.name);
+    json.append_comma();
+    json.append_key_value<"screen_name">(user.screen_name);
+    json.append_comma();
+    json.append_key_value<"location">(user.location);
+    json.append_comma();
+    json.append_key_value<"description">(user.description);
+    json.append_comma();
+    json.append_key_value<"verified">(user.verified);
+    json.append_comma();
+    json.append_key_value<"followers_count">(user.followers_count);
+    json.append_comma();
+    json.append_key_value<"friends_count">(user.friends_count);
+    json.append_comma();
+    json.append_key_value<"statuses_count">(user.statuses_count);
+    json.end_object();
+    json.append_comma();
+    json.append_key_value<"retweet_count">(tweet.retweet_count);
+    json.append_comma();
+    json.append_key_value<"favorite_count">(tweet.favorite_count);
+    json.end_object();
+  }
+  json.end_array();
+  json.end_object();
+  return json.view();
+}
+
+template <class Run> static double measure(Run run) {
+  constexpr int rounds = 60, runs_per_round = 20;
   volatile size_t used = 0;
-  for (int i = 0; i < rounds * reads_per_round; i++) used = used + read().size();
+  for (int i = 0; i < rounds * runs_per_round; i++) used = used + run();
   double best = 1e99;
   for (int round = 0; round < rounds; round++) {
     auto start = std::chrono::steady_clock::now();
-    for (int i = 0; i < reads_per_round; i++) used = used + read().size();
+    for (int i = 0; i < runs_per_round; i++) used = used + run();
     std::chrono::duration<double, std::micro> time = std::chrono::steady_clock::now() - start;
-    best = std::min(best, time.count() / reads_per_round);
+    best = std::min(best, time.count() / runs_per_round);
   }
-  printf("%s %.1f us, sum %llu\n", name, best, static_cast<unsigned long long>(sum(read())));
+  return best;
+}
+
+static void print(const char *name, double time, const Tweets &tweets) {
+  printf("%s %.1f us, sum %llu\n", name, time, static_cast<unsigned long long>(sum(tweets)));
 }
 
 int main(int count, char **arguments) {
   if (count != 3) {
-    fprintf(stderr, "Usage: simdjson <checked or on-demand> <file>\n");
+    fprintf(stderr, "Usage: simdjson <checked, on-demand or write> <file>\n");
     return 1;
   }
   padded_string json = padded_string::load(arguments[2]);
+  dom::parser parser;
   if (!strcmp(arguments[1], "checked")) {
-    dom::parser parser;
-    measure("simdjson", [&] { return read_checked(parser, json); });
+    print("simdjson", measure([&] { return read_checked(parser, json).size(); }), read_checked(parser, json));
+  } else if (!strcmp(arguments[1], "on-demand")) {
+    ondemand::parser on_demand;
+    print("simdjson-on-demand", measure([&] { return read_on_demand(on_demand, json).size(); }), read_on_demand(on_demand, json));
   } else {
-    ondemand::parser parser;
-    measure("simdjson-on-demand", [&] { return read_on_demand(parser, json); });
+    Tweets tweets = read_checked(parser, json);
+    double time = measure([&] {
+      builder::string_builder result;
+      return write(result, tweets).size();
+    });
+    builder::string_builder result;
+    padded_string written(write(result, tweets));
+    print(("simdjson writing " + std::to_string(written.size()) + " bytes in").c_str(), time, read_checked(parser, written));
   }
 }

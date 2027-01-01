@@ -8,7 +8,7 @@ This page says what Odinson does and why. The rule for everything not listed her
 | Part | Target | Job |
 | --- | --- | --- |
 | `Odinson` | net10.0 and later | The attribute, `JsonReader`, `JsonWriter`, `JsonAny`, streams |
-| Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type |
+| Generator, in the same package | netstandard2.0 | Writes one reader and one writer for each `[Json]` type and each listed one |
 
 `System.Text.Json` is part of every target. Odinson uses its attributes and its
 `JsonException`, so your `catch` blocks keep working, and nothing else. The package has
@@ -19,7 +19,7 @@ order, without tables, delegates or reflection. Reading is fastest where a docum
 the members in that order and no spaces, as one that Odinson or System.Text.Json wrote
 does: the next name is then compared as it stands. Any other order works too. Every type
 inside a `[Json]` type is a built-in type, a collection of supported types, a `[Json]`
-type itself, or has a converter. Anything else is a compile error that names the member.
+type itself, one in the list, or has a converter. Anything else is a compile error that names the member.
 The generator never skips a member it can't handle without telling you.
 
 ## The attribute
@@ -30,6 +30,13 @@ The generator never skips a member it can't handle without telling you.
 `ImplicitUsings`. One case remains: when both `using` lines stand *inside* a
 namespace, C# looks at them before the alias and reports `CS0104`. Move them above the
 namespace, or write `[Odinson.Json]`.
+
+`[assembly: Json(typeof(Page<Order>))]` lists a type that can't be marked. Its methods are
+C# 14 extension members in a class of their own, with the same code inside. The class is
+`internal` and has the compiler's `[Embedded]` attribute, so that no other project sees it,
+not even one with `InternalsVisibleTo`. Two projects can then list the same type without
+making calls ambiguous. Nothing is registered and nothing is looked up at run time: a type
+that another one has as a member is called directly, listed or marked.
 
 ## API
 

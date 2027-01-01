@@ -7,7 +7,7 @@ and on which machines is explained in the [README](../README.md#less-work-less-t
 - `count-instructions-netwasm.sh` counts them on WebAssembly with NetWasm.
 - `measure-size.sh` builds programs with 10 and 30 types and prints their sizes.
 - `compare-with-simdjson.sh` reads the `twitter.json` of [simdjson](https://github.com/simdjson/simdjson), a fast JSON parser
-  for C++, with both libraries and with simdjson, with the JIT and as Native AOT.
+  for C++, and writes what it read, with both libraries and with simdjson, with the JIT and as Native AOT.
 
 To time the operations with the JIT, build `Odinson.NativeBenchmarks` with `-p:PublishAot=false` and start it with the name of
 an operation and how often a round repeats it, such as `ReadOrderOdinson 40000`.

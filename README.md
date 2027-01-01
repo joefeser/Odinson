@@ -30,9 +30,7 @@ dotnet add package Odinson
 No options object. No context class. No reflection. The compiler writes plain C#
 for exactly the types you marked, and you can step into every line of it.
 
-**Documentation:** [How to do each thing](docs/usage.md) ·
-[API and compiler messages](docs/reference.md) ·
-[Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
+New here? Start with [the documentation](#documentation).
 
 <p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 28 ns with Odinson and 288 ns with System.Text.Json; reading an order with eight lines 2.1 and 9.3 microseconds; writing the order 1.2 and 3.1 microseconds; reading a large object 59 and 203 microseconds. With the JIT, Odinson is 7.6, 4.3, 2.3 and 3.1 times faster at these. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 838 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 381 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
@@ -193,33 +191,47 @@ Both libraries stop at 64 levels, so 60 is close to the deepest that either of t
 [All numbers](benchmarks/README.md#records) include a thousand orders and objects inside
 objects, which Odinson reads up to 13.7 times faster.
 
-## Close behind simdjson
+## Measured against simdjson
 
 [simdjson](https://github.com/simdjson/simdjson) is the C++ library that made parsing
 gigabytes of JSON per second famous. This is its own test file: 632 KB from Twitter, of which
-the program wants a small part of each of 100 tweets. Each library fills the same objects.
+the program wants a small part of each of 100 tweets. Each library fills the same objects,
+and then writes them as JSON.
 
-| | Apple M1 | Intel i7 |
+| Read the file | Apple M1 | Intel i7 |
 | --- | ---: | ---: |
 | simdjson in C++, the whole document checked | 213 µs | 326 µs |
-| **Odinson, JIT** | **269 µs** | **386 µs** |
-| **Odinson, Native AOT** | **291 µs** | **424 µs** |
-| System.Text.Json, JIT | 772 µs | 1,148 µs |
-| System.Text.Json, Native AOT | 1,050 µs | 1,590 µs |
-| simdjson on demand, skipped parts not checked | 142 µs | 213 µs |
+| **Odinson, JIT** | **268 µs** | **362 µs** |
+| **Odinson, Native AOT** | **292 µs** | **413 µs** |
+| System.Text.Json, JIT | 772 µs | 1,152 µs |
+| System.Text.Json, Native AOT | 1,050 µs | 1,600 µs |
+| simdjson on demand, skipped parts not checked | 148 µs | 213 µs |
 
-Why isn't Odinson as fast?
+| Write the tweets | Apple M1 | Intel i7 |
+| --- | ---: | ---: |
+| simdjson in C++, 82 KB | 24 µs | 124 µs |
+| **Odinson, JIT, 131 KB** | **58 µs** | **139 µs** |
+| **Odinson, Native AOT, 131 KB** | **67 µs** | **150 µs** |
+| System.Text.Json, JIT, 131 KB | 126 µs | 260 µs |
+| System.Text.Json, Native AOT, 131 KB | 166 µs | 220 µs |
+
+simdjson was compiled with gcc and `-O3`: 15.3 on the M1, 15.2 on the i7.
+
+Writing, simdjson is ahead, and far ahead on the M1. Odinson writes text outside ASCII as `\u`
+escapes, as System.Text.Json does by default, so it writes more bytes for the same tweets.
+
+Why doesn't Odinson read as fast?
 
 - **Text.** A C# string is UTF-16 and JSON is UTF-8, so Odinson converts every string that you
   keep. C++ copies the bytes as they are. With the JIT that is about half of the difference
-  on the M1 and most of it on the i7.
+  on the M1 and all of it on the i7.
 - **The loop.** The rest is how the reading is built. simdjson first lists where everything in
   the document is, and then picks from the list. Odinson finds its way while it reads, and
   needs no memory for a list.
 
-The last row is no fair race. On demand, simdjson accepts a document that is broken in a part
-you didn't ask for. Odinson rejects it, as System.Text.Json does. One check only simdjson
-makes, in the first row: that the text you skip is valid UTF-8.
+The last row of the first table is no fair race. On demand, simdjson accepts a document that is
+broken in a part you didn't ask for. Odinson rejects it, as System.Text.Json does. One check
+only simdjson makes, in the first row: that the text you skip is valid UTF-8.
 
 Run it yourself with [`compare-with-simdjson.sh`](benchmarks/compare-with-simdjson.sh).
 
@@ -272,9 +284,11 @@ adds 80 KB and 34 KB.
   for half a second, so its last code is measured, optimized with the profile of the run.
 - **Native AOT:** compiled for speed. On the i7 with `IlcInstructionSet=x86-64-v3`, which
   [lets it use AVX2](docs/usage.md#native-aot-and-trimming). The default for x64 is slower:
-  the file from Twitter takes Odinson 509 µs instead of 424 µs. ARM64 needs no setting.
-- **simdjson:** 5.6.1, compiled with `-O3` for the M1 and for `x86-64-v3`. Both of its modes
-  look for the members in the order of the file, which suits them best.
+  the file from Twitter takes Odinson 514 µs instead of 413 µs. ARM64 needs no setting.
+- **simdjson:** 5.6.1, compiled with gcc 15 and `-O3`, for the M1 and for `x86-64-v3`. Both of
+  its modes look for the members in the order of the file, which suits them best. Here all
+  libraries write into new memory each time, as in simdjson's own test, and the numbers are
+  the median of 14 runs.
 - **Records and classes:** the types are positional records, like the example at the top. Only
   the large object and the messages are classes. A message has members that its type doesn't
   have, which both libraries pass over. With plain classes System.Text.Json is faster and allocates
@@ -307,6 +321,13 @@ adds 80 KB and 34 KB.
 lists, sets, dictionaries and the usual values from `decimal` to `DateTimeOffset`, `Guid`
 and `Uri`.
 
+**Types you can't touch.** [One line](docs/usage.md#generic-types-and-types-of-other-libraries)
+adds the same methods to a generic type, a list, or a class from another library:
+
+```csharp
+[assembly: Json(typeof(Page<Order>))]
+```
+
 **Derived types.** `[JsonDerivedType]` on a base class says which types there are. The
 member that names the type may stand anywhere in the object.
 
@@ -324,6 +345,10 @@ for each type, not two.
 
 **Wrong JSON without exceptions.** [`TryFromJson`](docs/usage.md#without-exceptions) says with
 its result whether it worked, and if you like also what is wrong and at which byte.
+
+**Your server's own serializer.** [One small generic class](docs/usage.md#plug-odinson-into-a-server)
+puts Odinson behind any interface for serializers, and there are
+[samples](samples) for ASP.NET Core with handlers and controllers that take your types.
 
 **The attributes you know.** `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonInclude]`,
 `[JsonRequired]`, `[JsonConstructor]`, `[JsonPropertyOrder]`, `[JsonNumberHandling]`,
@@ -376,6 +401,19 @@ public static class CelsiusConverter
 
 Put `[JsonConverter]` on the type, or on one property to change only that one. Objects,
 arrays and errors are in [the documentation](docs/usage.md#your-own-formats).
+
+## Documentation
+
+| Guide | What you find there |
+| --- | --- |
+| [Your first type](docs/usage.md#your-first-type) | From an empty project to JSON and back |
+| [How to do each thing](docs/usage.md) | Every feature, each with code to copy |
+| [Moving from System.Text.Json](docs/from-system-text-json.md) | The steps, what to replace by what, and what is different |
+| [ASP.NET Core](docs/usage.md#aspnet-core) | Reading and writing request bodies, with minimal APIs or controllers |
+| [Native AOT and trimming](docs/usage.md#native-aot-and-trimming) | The settings that make it fastest |
+| [API and compiler messages](docs/reference.md) | Every option, attribute and method, and what to do about each `ODIN` message |
+| [Samples](samples) | Small projects to run: console, streams, ASP.NET Core, `HttpClient`, Native AOT and WebAssembly |
+| [The design](docs/design.md) | How Odinson works inside, and why |
 
 ## Why "Odinson"?
 

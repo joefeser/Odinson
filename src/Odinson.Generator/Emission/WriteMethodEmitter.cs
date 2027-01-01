@@ -7,6 +7,7 @@ namespace Odinson.Generator.Emission;
 internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter values, TypeModel type)
 {
     private readonly NestingCalls _nesting = new(type.IgnoresCycles && !type.IsValueType);
+    private readonly string _self = type.Self;
 
     public void Emit()
     {
@@ -21,7 +22,7 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
             code.Open($"public {(type.HidesBaseMethods ? "new " : "")}void WriteJson(ref global::Odinson.JsonWriter writer)");
         }
 
-        code.Line($"if (!{_nesting.Start('{', "this")})");
+        code.Line($"if (!{_nesting.Start('{', _self)})");
         code.Line("    return;");
 
         int certain = System.Array.FindIndex(members, static member => member.Write == WriteMode.Always);
@@ -41,7 +42,7 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
         if (type.ExtraMembers is { } extra)
         {
             string isFirst = certain >= 0 ? "false" : asks ? "isFirst" : "true";
-            code.Line($"global::Odinson.Formats.JsonExtraMembers.Write(ref writer, this.{extra.ClrName}, isFirst: {isFirst});");
+            code.Line($"global::Odinson.Formats.JsonExtraMembers.Write(ref writer, {_self}.{extra.ClrName}, isFirst: {isFirst});");
         }
 
         code.Line();
@@ -52,7 +53,7 @@ internal sealed class WriteMethodEmitter(CodeWriter code, ValueWriteEmitter valu
     // The variable needs a name of its own, as it belongs to the whole method.
     private void EmitMember(MemberModel member, string kept, Comma comma, bool clearsFirst)
     {
-        string expression = $"this.{member.ClrName}";
+        string expression = $"{_self}.{member.ClrName}";
         code.Open(member.Write switch
         {
             // What contains itself is null.

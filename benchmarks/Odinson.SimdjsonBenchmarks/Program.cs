@@ -5,38 +5,58 @@ using Odinson.Benchmarks;
 
 namespace Odinson.SimdjsonBenchmarks;
 
-// Reads the file over and over, and prints the best time of several rounds and a sum of all that was read.
+// Reads the file over and over, or writes what it read from it, and prints the best time of several rounds and a sum of all
+// that was read. After writing, the sum is of what is read back from the result.
 internal static class Program
 {
     private const int Rounds = 60;
-    private const int ReadsPerRound = 20;
+    private const int RunsPerRound = 20;
 
     public static int Main(string[] args)
     {
-        if (args is not [var library, var path])
+        if (args is not ["Odinson" or "SystemTextJson", "read" or "write", _])
         {
-            Console.Error.WriteLine("Usage: Odinson.SimdjsonBenchmarks <Odinson or SystemTextJson> <file>");
+            Console.Error.WriteLine("Usage: Odinson.SimdjsonBenchmarks <Odinson or SystemTextJson> <read or write> <file>");
             return 1;
         }
 
-        byte[] json = File.ReadAllBytes(path);
-        Func<Tweets> read = library == "Odinson"
-            ? () => Tweets.FromJson(json)!
-            : () => JsonSerializer.Deserialize(json, TweetsContext.Default.Tweets)!;
+        string library = args[0];
+        byte[] json = File.ReadAllBytes(args[2]);
+        Func<byte[], Tweets> read = library == "Odinson"
+            ? utf8 => Tweets.FromJson(utf8)!
+            : utf8 => JsonSerializer.Deserialize(utf8, TweetsContext.Default.Tweets)!;
 
-        WarmUp.Run(() => read());
+        if (args[1] == "read")
+        {
+            Console.WriteLine($"{library} {Measure(() => read(json)):F1} us, sum {Sum(read(json))}");
+            return 0;
+        }
+
+        Tweets tweets = read(json);
+        Func<byte[]> write = library == "Odinson"
+            ? () => tweets.ToJsonUtf8Bytes()
+            : () => JsonSerializer.SerializeToUtf8Bytes(tweets, TweetsContext.Default.Tweets);
+        double time = Measure(() => write());
+        byte[] written = write();
+        Console.WriteLine($"{library} writing {written.Length} bytes in {time:F1} us, sum {Sum(read(written))}");
+        return 0;
+    }
+
+    // The microseconds of one run.
+    private static double Measure(Action run)
+    {
+        WarmUp.Run(run);
         TimeSpan best = TimeSpan.MaxValue;
         for (int round = 0; round < Rounds; round++)
         {
             long start = Stopwatch.GetTimestamp();
-            for (int i = 0; i < ReadsPerRound; i++)
-                read();
+            for (int i = 0; i < RunsPerRound; i++)
+                run();
             TimeSpan time = Stopwatch.GetElapsedTime(start);
             best = time < best ? time : best;
         }
 
-        Console.WriteLine($"{library} {best.TotalMicroseconds / ReadsPerRound:F1} us, sum {Sum(read())}");
-        return 0;
+        return best.TotalMicroseconds / RunsPerRound;
     }
 
     private static ulong Sum(Tweets tweets)

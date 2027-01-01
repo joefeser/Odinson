@@ -12,11 +12,16 @@ internal static class JsonIgnoreConditions
     public const int WhenWriting = 4;
     public const int WhenReading = 5;
 
-    // An attribute without a condition ignores always.
-    public static int Of(JsonAttributes attributes) =>
-        attributes.Has("JsonIgnore") ? attributes.Named<int?>("JsonIgnore", "Condition") ?? Always : Never;
+    // What an attribute says, or the type's condition. One without a condition ignores always.
+    public static int Of(JsonAttributes attributes, int ofType = Never) =>
+        attributes.Has("JsonIgnore") ? attributes.Named<int?>("JsonIgnore", "Condition") ?? Always : ofType;
 
-    public static bool IsWritten(JsonAttributes attributes) => Of(attributes) is not (Always or WhenWriting);
+    // For the members without a condition of their own. The attribute on the type comes before the option, which has no effect
+    // with the conditions that don't look at the value, as in System.Text.Json.
+    public static int OfType(JsonAttributes attributes, JsonSettings settings) =>
+        Of(attributes, settings.DefaultIgnoreCondition is var option and not (WhenWriting or WhenReading) ? option : Never);
+
+    public static bool IsWritten(JsonAttributes attributes, int ofType) => Of(attributes, ofType) is not (Always or WhenWriting);
 
     public static WriteMode ToWriteMode(int condition, bool canBeNull) => condition switch
     {

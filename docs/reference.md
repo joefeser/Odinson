@@ -7,7 +7,9 @@
 | | |
 | --- | --- |
 | `[Json]` | On a `partial` class, record, struct or record struct: adds the methods below |
+| `[assembly: Json(typeof(Page<Order>))]` | Adds them to a type that can't have `[Json]`. See [Generic types and types of other libraries](usage.md#generic-types-and-types-of-other-libraries). It takes the same settings |
 | `[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+| `[Json(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]` | Leaves out null members of this type. Also `WhenWritingDefault`. See [For all members of a type](usage.md#for-all-members-of-a-type) |
 | `[Json(UseStringEnumConverter = true)]` | Writes the enums in its members by name. See [Enums by name](usage.md#enums-by-name) |
 | `[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]` | Writes null for an object inside itself. See [Objects that contain themselves](usage.md#objects-that-contain-themselves) |
 
@@ -22,6 +24,7 @@ Attributes of `System.Text.Json.Serialization` that work:
 | `[JsonPropertyName("name")]` | Property, field | Its name in JSON |
 | `[JsonPropertyOrder(1)]` | Property, field | Written in ascending order. Without it, 0 |
 | `[JsonIgnore]`, with or without `Condition` | Property, field | Left out always, or on a condition |
+| `[JsonIgnore(Condition = ...)]` | Type, from .NET 11 on | The condition for its members that have none of their own |
 | `[JsonInclude]` | Property, field | Takes part although it isn't public, or although it is a field |
 | `[JsonRequired]` | Property, field | An error if the document lacks it, like C#'s `required` |
 | `[JsonConstructor]` | Constructor | The one to call |
@@ -61,6 +64,9 @@ A stream may begin with a byte order mark. No method closes the stream or comple
 
 `TryFromJson` is an extension member. It needs `using Odinson;` and C# 14. With C# 13, call
 `JsonExtensions.TryFromJson`, which takes the same arguments.
+
+[Generic code](usage.md#plug-odinson-into-a-server) calls `JsonExtensions.FromJson<T>(json)` for
+every `T` with `where T : IJson<T>`. `FromJsonAsync` and the methods to write are there too.
 
 ## JsonError
 
@@ -144,7 +150,7 @@ public static void Write(ref JsonWriter writer, T value)
 | `EnterObject()`, `NextProperty()` | Whether the object has a first, and a next, property |
 | `GetPropertyName()` | The property's name in UTF-8. Its value comes next. Use the name before you read on |
 | `EnterArray()`, `NextItem()` | Whether the array has a first, and a next, element |
-| `GetValue<T>()` | A value of a type with `[Json]` |
+| `GetValue<T>()` | A value of a type with `[Json]`. For a listed type: `Page<Order>.ReadJson(ref reader)` |
 | `SkipValue()` | Passes over one value of any kind |
 
 | `JsonWriter` | |
@@ -152,8 +158,9 @@ public static void Write(ref JsonWriter writer, T value)
 | `WriteBoolean`, `WriteNumber`, `WriteString`, `WriteNull` | One value |
 | `WriteStartObject`, `WritePropertyName`, `WriteEndObject` | An object. After each name comes one value |
 | `WriteStartArray`, `WriteEndArray` | An array |
-| `WriteValue<T>(value)` | A value of a type with `[Json]` |
+| `WriteValue<T>(value)` | A value of a type with `[Json]`. For a listed type: `page.WriteJson(ref writer)`, or `WriteNull` |
 
+`Page<Order>` stands for a type [in the list](usage.md#generic-types-and-types-of-other-libraries).
 The other public methods of both types are for the generated code.
 
 ## Compiler messages
@@ -161,8 +168,8 @@ The other public methods of both types are for the generated code.
 | | It means | What to do |
 | --- | --- | --- |
 | ODIN001 | The type with `[Json]`, or one around it, isn't `partial` | Add `partial` to the type that the message names |
-| ODIN002 | The type can't have `[Json]`: it is static, generic, abstract without a list of derived types, a `ref struct`, a collection, or local to its file | Mark the types that you create instead: the derived class, or a record for each `T`. For a collection of your own, use a `List<T>` or a `Dictionary<K, V>` as the member, or [a converter](usage.md#your-own-formats) |
-| ODIN003 | A member's type, or one inside it, isn't supported | The message says what fits. A class or struct of yours: `[Json]`. `object` and `dynamic`: [one of four ways](from-system-text-json.md#members-of-type-object). Any other type: [a converter](usage.md#your-own-formats) |
+| ODIN002 | The type can't have `[Json]`: it is static, generic, abstract without a list of derived types, a `ref struct`, a collection, or local to its file. In a list: it is there twice, has `[Json]` too, has no type arguments, or is an array, a tuple, an enum, an interface or a type of .NET | For a generic type, [list](usage.md#generic-types-and-types-of-other-libraries) each one that you use. For an abstract class, mark the derived class. For a collection of your own, use a `List<T>` or a `Dictionary<K, V>` as the member, or [a converter](usage.md#your-own-formats) |
+| ODIN003 | A member's type, or one inside it, isn't supported | The message says what fits. A class or struct of yours: `[Json]`. A generic one, or one of another library: [the list](usage.md#generic-types-and-types-of-other-libraries). `object` and `dynamic`: [one of four ways](from-system-text-json.md#members-of-type-object). Any other type: [a converter](usage.md#your-own-formats) |
 | ODIN004 | An attribute isn't supported yet | Remove it. The message names it |
 | ODIN005 | There are several constructors, or none that is public | Mark one with `[JsonConstructor]`, or add one without parameters |
 | ODIN006 | A constructor parameter has no member with its name and type | Rename the parameter or the property, or give both the same type |
@@ -177,3 +184,9 @@ The other public methods of both types are for the generated code.
 | ODIN015 | The list of derived types can't be used. The message says why | Each type in it derives from the class with the list, has `[Json]`, isn't abstract and has a name of its own |
 | ODIN016 | A type and one that it contains don't agree on `ReferenceHandler`, and a cycle is possible | Set `IgnoreCycles` on both, or on neither |
 | ODIN017 | The `ReferenceHandler` isn't supported | Use `IgnoreCycles`, or System.Text.Json for `Preserve` |
+| ODIN018 | `[Json]` is twice on a type, names another type there, or names none on an assembly | `[Json]` marks the type it is on. `[assembly: Json(typeof(Page<Order>))]` lists one |
+| ODIN019 | The project lists a type, and its C# is older than 14 | Set `<LangVersion>` to 14 or later, or remove it: .NET 10 projects have C# 14 |
+| ODIN020 | A warning: a listed type has a method of its own with the name of one of Odinson's, and C# calls that one | Call Odinson's in a type with `[Json]` that has the listed one as a member |
+| ODIN021 | A condition of `Always` for all members of a type | Use another condition, or remove `[Json]` from the type |
+| ODIN022 | A warning: `WhenWriting` or `WhenReading` is the `DefaultIgnoreCondition`, where System.Text.Json gives it no effect | From .NET 11 on, put `[JsonIgnore(Condition = ...)]` on the type. Before, on the members |
+| ODIN023 | The name in `[JsonPropertyName]` has half of a surrogate pair, such as `"a\ud800"`, which JSON in UTF-8 can't hold | Write the whole pair, or another name |
