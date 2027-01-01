@@ -1,0 +1,7 @@
+<Project>
+  <Import Project="../Directory.Build.props" />
+  <!-- Types=Classes measures plain classes instead of positional records. -->
+  <PropertyGroup Condition="'$(Types)' == 'Classes'">
+    <DefineConstants>$(DefineConstants);CLASSES</DefineConstants>
+  </PropertyGroup>
+</Project>

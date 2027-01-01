@@ -2,10 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace Odinson.Benchmarks;
 
-// A comment in a discussion. Its replies have replies.
-[Json]
-public partial record Comment(int Id, string Author, string Text, DateTimeOffset At, int Likes, List<Comment> Replies);
-
 [JsonSerializable(typeof(Comment))]
 internal sealed partial class DiscussionContext : JsonSerializerContext;
 

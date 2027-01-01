@@ -2,10 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace Odinson.Benchmarks;
 
-// Hardly anything but structure: folders in folders.
-[Json]
-public partial record Folder(int Id, Folder? First, Folder? Second, Folder?[]? More);
-
 [JsonSerializable(typeof(Folder))]
 internal sealed partial class FolderContext : JsonSerializerContext;
 

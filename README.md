@@ -74,7 +74,9 @@ Reading allocates your objects and little else. The bytes allocated for each ope
 | Read a thousand orders | 3,121,216 | **1,960,688** | 1,896,320 |
 | Write any of them to a buffer | 0 | 0 | |
 
-What Odinson allocates beyond the result are lists that grow while they are read.
+What Odinson allocates beyond the result are lists that grow while they are read. The types
+are records, except the large object. With plain classes both allocate
+[about the same for a tiny event and a thousand orders](benchmarks/README.md#classes-instead-of-records).
 
 ## A fraction of the size
 
@@ -105,6 +107,10 @@ adds 80 KB and 34 KB.
   machine with nothing else running. The median of six runs, each of which gives its best
   round. The runs agree within 15%, except one of Odinson's on the M1: there it took twice as
   long to read the tiny event as in the other five.
+- **Records and classes:** the types are positional records, like the example at the top. Only
+  the large object is a class. With plain classes System.Text.Json is faster and allocates
+  less, and Odinson is 1.99 to 9.2 times faster:
+  [the numbers for classes](benchmarks/README.md#classes-instead-of-records).
 - **Order of properties:** they come in the order of the class, as both libraries write them,
   and Odinson looks for the next one first. When they come in another order, reading the
   large object takes Odinson 31 to 36% longer: 41 µs on the M1 and 77 µs on the i7. That
