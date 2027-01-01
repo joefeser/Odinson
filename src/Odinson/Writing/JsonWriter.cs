@@ -280,7 +280,8 @@ public ref struct JsonWriter
             }
             else
             {
-                int escaped = CodeUnitEscapes.Write(text, _buffer[_position..]);
+                // Where the next character is ASCII, as in most European text, there is no row of them.
+                int escaped = text.Length > 1 && text[1] > '~' ? CodeUnitEscapes.Write(text, _buffer[_position..]) : 0;
                 _position += escaped * CodeUnitEscapes.Length;
                 text = text[(escaped == 0 ? PutEscape(text) : escaped)..];
             }

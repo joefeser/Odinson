@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Unicode;
 using Odinson.Documents;
@@ -50,8 +51,12 @@ internal static class TextDecoder
         length = 0;
         while (true)
         {
-            raw = raw[WideText.Decode(raw, destination[length..], out int ready)..];
-            length += ready;
+            // ARM64 is faster with .NET's own decoder, and WebAssembly smaller.
+            if (Sse2.IsSupported && raw.Length >= WideText.Step)
+            {
+                raw = raw[WideText.Decode(raw, destination[length..], out int ready)..];
+                length += ready;
+            }
 
             // What is left is short, begins with an escape or is wrong.
             int escape = raw.IndexOf((byte)'\\');

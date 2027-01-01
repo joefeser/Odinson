@@ -1,33 +1,32 @@
 using System;
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Odinson.Reading;
 
 // Reads the digits of an integer.
 internal static class IntegerParser
 {
+    private const int FifthDigit = 4;
     private const int LongestDigits = 20;
     private const ulong SmallestOfLongest = 10_000_000_000_000_000_000;
 
     // The number of digits at the start of json, or 0 with an error. A fraction or an exponent is left standing, where no
     // value's end is expected.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int Read(ReadOnlySpan<byte> json, out ulong magnitude, out JsonError error)
     {
         magnitude = 0;
         error = JsonError.None;
         int count = 0;
-        int digits = sizeof(ulong);
-        while (digits == sizeof(ulong) && json.Length - count >= sizeof(ulong))
-        {
-            uint value = ReadEight(BinaryPrimitives.ReadUInt64LittleEndian(json[count..]), out digits);
-            magnitude = magnitude * PowersOfTen[digits] + value;
-            count += digits;
-        }
 
-        // The end of the document is too near for eight.
+        // Most numbers are so short that reading eight digits at a time costs more than it saves. This byte need not belong to
+        // the number: then the other way was not needed, and is right all the same.
+        if (json.Length > FifthDigit + sizeof(ulong) && (uint)(json[FifthDigit] - '0') <= 9)
+            count = ReadByEight(json, ref magnitude);
         uint digit;
-        while (digits == sizeof(ulong) && count < json.Length && (digit = (uint)(json[count] - '0')) <= 9)
+        while (count < json.Length && (digit = (uint)(json[count] - '0')) <= 9)
         {
             magnitude = magnitude * 10 + digit;
             count++;
@@ -44,6 +43,21 @@ internal static class IntegerParser
         {
             error = JsonError.NumberOutOfRange;
             return 0;
+        }
+
+        return count;
+    }
+
+    // Ends at the last digit, or when fewer than eight bytes are left.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadByEight(ReadOnlySpan<byte> json, ref ulong magnitude)
+    {
+        int count = 0, digits = sizeof(ulong);
+        while (digits == sizeof(ulong) && json.Length - count >= sizeof(ulong))
+        {
+            uint value = ReadEight(BinaryPrimitives.ReadUInt64LittleEndian(json[count..]), out digits);
+            magnitude = magnitude * PowersOfTen[digits] + value;
+            count += digits;
         }
 
         return count;

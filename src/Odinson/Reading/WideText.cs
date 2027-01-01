@@ -11,7 +11,9 @@ namespace Odinson.Reading;
 // turned five at a time, ASCII sixteen at a time and anything else one by one.
 internal static class WideText
 {
-    private const int Step = 16;
+    // Shorter text is left as it is.
+    public const int Step = 16;
+
     private const int WideCharacters = 5;
 
     // Ends at a backslash, at bytes that are not UTF-8, and when fewer than 16 bytes are left. The result is the number of bytes

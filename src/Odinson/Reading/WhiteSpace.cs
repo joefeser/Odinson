@@ -1,9 +1,10 @@
 using System;
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
-using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Odinson.Reading;
 
@@ -20,21 +21,24 @@ internal static class WhiteSpace
     public static int Skip(ReadOnlySpan<byte> json, ref int position)
     {
         int next = position;
-        if (json.Length - next > Vector128<byte>.Count + 1)
+        if (Sse2.IsSupported)
         {
-            byte first = json[next];
-            if (first == ' ' || first == '\n')
+            if (json.Length - next > Vector128<byte>.Count + 1 && (json[next] == ' ' || json[next] == '\n'))
             {
-                next++;
-                if (first == '\n')
-                    next += CountSpaces(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), next));
-                byte after = Unsafe.Add(ref MemoryMarshal.GetReference(json), next);
+                ref byte start = ref MemoryMarshal.GetReference(json);
+                next += json[next] == '\n' ? 1 + CountSpaces(ref Unsafe.Add(ref start, next + 1)) : 1;
+                byte after = Unsafe.Add(ref start, next);
                 if (after > ' ')
                 {
                     position = next;
                     return after;
                 }
             }
+        }
+        else if (json.Length - next > sizeof(ulong) && json[next] == '\n' && json[next + 4] == ' ')
+        {
+            // An indentation of more than one level is worth reading as a word.
+            next += 1 + (BitOperations.TrailingZeroCount(BinaryPrimitives.ReadUInt64LittleEndian(json[(next + 1)..]) ^ EightSpaces) / 8);
         }
 
         for (; (uint)next < (uint)json.Length; next++)
@@ -51,15 +55,8 @@ internal static class WhiteSpace
         return -1;
     }
 
-    // How many of 16 bytes are spaces before the first other one. ARM64 has no single instruction for a vector's mask.
+    // How many of 16 bytes are spaces before the first other one.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int CountSpaces(ref byte bytes)
-    {
-        if (!AdvSimd.IsSupported)
-            return BitOperations.TrailingZeroCount(~Vector128.Equals(Vector128.LoadUnsafe(ref bytes), Vector128.Create((byte)' ')).ExtractMostSignificantBits());
-        ulong others = Unsafe.ReadUnaligned<ulong>(ref bytes) ^ EightSpaces;
-        return others != 0
-            ? BitOperations.TrailingZeroCount(others) >> 3
-            : 8 + (BitOperations.TrailingZeroCount(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, sizeof(ulong))) ^ EightSpaces) >> 3);
-    }
+    private static int CountSpaces(ref byte bytes) =>
+        BitOperations.TrailingZeroCount(~Vector128.Equals(Vector128.LoadUnsafe(ref bytes), Vector128.Create((byte)' ')).ExtractMostSignificantBits());
 }
