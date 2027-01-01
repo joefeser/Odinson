@@ -7,6 +7,10 @@ namespace Odinson.Generator.Analysis;
 // Writes a parameter's default value as code.
 internal static class DefaultValueFormatter
 {
+    // As an argument, which says its type, so that the call can mean no other constructor.
+    public static string FormatArgument(IParameterSymbol parameter) =>
+        parameter.HasExplicitDefaultValue && parameter.ExplicitDefaultValue is not null ? Format(parameter) : $"default({SymbolNames.Of(parameter.Type)})!";
+
     public static string Format(IParameterSymbol parameter)
     {
         if (!parameter.HasExplicitDefaultValue || parameter.ExplicitDefaultValue is not { } value)

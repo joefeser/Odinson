@@ -184,6 +184,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             Declarations = entry is not null ? default : new EquatableArray<string>([.. Outward(type).Reverse().Select(Declare)]),
             Members = new EquatableArray<MemberModel>([.. members.OrderBy(static item => item.Order).Select(static item => item.Member)]),
             HasConstructorParameters = constructor is { Parameters.IsEmpty: false },
+            ConstantArguments = ReadConstantArguments(constructor, members.Select(static item => item.Member)),
             RejectsUnknownMembers = attributes.Argument<int>("JsonUnmappedMemberHandling") == 1,
             ExtraMembers = extra.Member,
             UnreadNames = new EquatableArray<string>([.. unread]),
@@ -195,6 +196,13 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             HidesBaseMethods = Bases(type).Any(ValueClassifier.HasJsonAttribute),
             IgnoresCycles = settings.ReferenceHandler == CycleReader.IgnoreCycles && members.Any(static item => item.Member is { Value.CanHoldObjects: true, Write: not WriteMode.Never }),
         };
+    }
+
+    private static EquatableArray<ConstantArgumentModel> ReadConstantArguments(IMethodSymbol? constructor, IEnumerable<MemberModel> members)
+    {
+        var read = new HashSet<int>(members.Select(static member => member.ParameterIndex));
+        return new EquatableArray<ConstantArgumentModel>([.. (constructor?.Parameters ?? []).Where(parameter => !read.Contains(parameter.Ordinal))
+            .Select(static parameter => new ConstantArgumentModel(parameter.Ordinal, DefaultValueFormatter.FormatArgument(parameter)))]);
     }
 
     private void ReportMix(INamedTypeSymbol type, int handler, IEnumerable<ITypeSymbol> contained)

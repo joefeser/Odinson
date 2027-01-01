@@ -245,7 +245,9 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
 
         code.Line(Failed);
         code.Line($"    {Nothing}");
-        string arguments = string.Join(", ", members.Where(static member => member.Read == ReadMode.Constructor).OrderBy(static member => member.ParameterIndex).Select(_variables.Value));
+        string arguments = string.Join(", ", members.Where(static member => member.Read == ReadMode.Constructor).Select(member => (member.ParameterIndex, Value: _variables.Value(member)))
+            .Concat(type.ConstantArguments.Select(static argument => (argument.ParameterIndex, argument.Value)))
+            .OrderBy(static argument => argument.ParameterIndex).Select(static argument => argument.Value));
         string initializers = string.Join(", ", members.Where(static member => member.Read == ReadMode.Initializer).Select(member => $"{member.ClrName} = {_variables.Value(member)}"));
         code.Line($"var result = new {type.TypeName}({arguments}){(initializers.Length == 0 ? "" : $" {{ {initializers} }}")};");
         foreach (MemberModel member in members.Where(static member => member.Read == ReadMode.Assignment))
