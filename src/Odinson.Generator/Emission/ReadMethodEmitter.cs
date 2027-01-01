@@ -37,10 +37,10 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         EmitRequiredCheck(members);
         EmitResult(members);
         code.Close();
-        foreach (MemberModel member in members.Where(static member => member.InitOwner is not null))
-            EmitInitSetter(member);
-        if (type.ExtraMembers is { InitOwner: not null } extra)
-            EmitInitSetter(extra);
+        foreach (MemberModel member in members.Where(static member => member.InitSetter is not null))
+            EmitInitSetter(member, member.InitSetter!);
+        if (type.ExtraMembers is { InitSetter: { } setter } extra)
+            EmitInitSetter(extra, setter);
     }
 
     private void DeclareVariables(MemberModel[] members)
@@ -264,16 +264,24 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
 
     // An init-only setter may only be called if its value came. An object initializer would always call it, and so
     // overwrite the value that the type itself gives the member.
-    private void EmitInitSetter(MemberModel member)
+    private void EmitInitSetter(MemberModel member, InitSetterModel setter)
     {
         code.Line();
+        if (setter.Parameters.Length > 0)
+            code.Open($"private static class SetterOf{_variables.Name(member)}{setter.Parameters}{setter.Constraints}");
         code.Line($"[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"set_{member.ClrName.TrimStart('@')}\")]");
-        code.Line($"private static extern void Set{_variables.Name(member)}({(member.IsInitOwnerValueType ? "ref " : "")}{member.InitOwner} target, {member.Value.TypeName} value);");
+        code.Line($"{(setter.Parameters.Length > 0 ? "internal" : "private")} static extern void Set{_variables.Name(member)}({(setter.IsOwnerValueType ? "ref " : "")}{setter.OwnerName} target, {setter.ValueName} value);");
+        if (setter.Parameters.Length > 0)
+            code.Close();
     }
 
-    private string Assign(MemberModel member, string value) => member.InitOwner is null
-        ? $"result.{member.ClrName} = {value};"
-        : $"Set{_variables.Name(member)}({(member.IsInitOwnerValueType ? "ref " : "")}result, {value});";
+    private string Assign(MemberModel member, string value)
+    {
+        if (member.InitSetter is not { } setter)
+            return $"result.{member.ClrName} = {value};";
+        string holder = setter.Parameters.Length == 0 ? string.Empty : $"SetterOf{_variables.Name(member)}{setter.Arguments}.";
+        return $"{holder}Set{_variables.Name(member)}({(setter.IsOwnerValueType ? "ref " : "")}result, {value});";
+    }
 
     private bool NeedsFlag(MemberModel member) => member.IsRequired || (!_isMadeFirst && member.Read == ReadMode.Assignment);
 
