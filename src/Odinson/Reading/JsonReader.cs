@@ -293,24 +293,47 @@ public ref partial struct JsonReader
         return Jump(filter, out name);
     }
 
+    /// <summary>Reads the next member's name and its colon, from a value's end. False at the object's end.</summary>
+    /// <remarks>Members whose names the filter does not let pass are passed over.</remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public bool NextName(ulong filter, out ReadOnlySpan<byte> name)
+    {
+        if (!TryReadNextName(_position, out name))
+        {
+            if (!NextMember())
+                return false;
+            name = ReadName();
+        }
+
+        return NameFilter.MayHold(filter, name) || SkipToName(filter, out name);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryStep(out ReadOnlySpan<byte> name)
     {
-        ReadOnlySpan<byte> json = _json;
-        int end = MemberWalker.FindValueEnd(json, _position);
+        int end = MemberWalker.FindValueEnd(_json, _position);
         if (end != MemberWalker.NotFound)
-        {
-            int quote = MemberWalker.FindNameEnd(json, end, out int start);
-            if (quote != MemberWalker.NotFound)
-            {
-                _position = quote + 2;
-                name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
-                return true;
-            }
-        }
-
+            return TryReadNextName(end, out name);
         name = default;
         return false;
+    }
+
+    // The usual forms only. Otherwise nothing is read.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryReadNextName(int end, out ReadOnlySpan<byte> name)
+    {
+        ReadOnlySpan<byte> json = _json;
+        int quote = MemberWalker.FindNameEnd(json, end, out int start);
+        if (quote == MemberWalker.NotFound)
+        {
+            name = default;
+            return false;
+        }
+
+        _position = quote + 2;
+        name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
+        return true;
     }
 
     private bool Jump(ulong filter, out ReadOnlySpan<byte> name)

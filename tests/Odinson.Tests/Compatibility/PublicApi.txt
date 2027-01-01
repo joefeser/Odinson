@@ -168,6 +168,7 @@ ref struct Odinson.JsonReader
   hidden Boolean NextElement()
   Boolean NextItem()
   hidden Boolean NextMember()
+  hidden Boolean NextName(UInt64 filter, out ReadOnlySpan<Byte> name)
   Boolean NextProperty()
   JsonValueKind PeekValueKind()
   hidden Boolean ReadBoolean()

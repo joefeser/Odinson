@@ -61,6 +61,12 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
 
     private void EmitLoop(MemberModel[] members)
     {
+        if (SkipsToNames(members))
+        {
+            EmitJumps(members);
+            return;
+        }
+
         code.Open("for (bool more = reader.StartObject(); more; more = reader.NextMember())");
         if (members.Length + _unread.Length == 0 && type.ExtraMembers is null && !type.IsListed)
         {
@@ -71,8 +77,6 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             if (members.Length > 0)
                 EmitFirst(members[0]);
             code.Line("global::System.ReadOnlySpan<byte> name = reader.ReadName();");
-            if (SkipsToNames(members))
-                code.Line("Find:");
             if (members.Length > 0)
                 EmitSwitch(members);
             foreach (string name in _unread)
@@ -85,32 +89,43 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         }
 
         code.Line();
-        if (SkipsToNames(members))
-        {
-            ulong filter = members.Aggregate(0UL, static (all, member) => NameFilter.Add(all, System.Text.Encoding.UTF8.GetBytes(member.JsonName)));
-            code.Line($"if (reader.SkipToName(0x{filter:X}, out name))");
-            code.Line("    goto Find;");
-            code.Line("break;");
-            EmitMembers(members);
-            code.Close();
-            code.Line();
-            return;
-        }
-
         code.Line(type.RejectsUnknownMembers ? "reader.FailUnknown();"
             : type.ExtraMembers is not null ? $"{ExtraMembers}.Read(ref reader, name, ref extra);"
             : "reader.Skip();");
         if (members.Length > 0)
         {
             code.Line("continue;");
-            EmitMembers(members);
+            EmitMembers(members, "continue;");
         }
 
         code.Close();
         code.Line();
     }
 
-    // Members that no one wants often come in a row.
+    // Members that no one wants often come in a row. The reader goes past all of them, from a value or from a value's end.
+    private void EmitJumps(MemberModel[] members)
+    {
+        ulong filter = members.Aggregate(0UL, static (all, member) => NameFilter.Add(all, System.Text.Encoding.UTF8.GetBytes(member.JsonName)));
+        code.Open("if (reader.StartObject())");
+        EmitFirst(members[0]);
+        code.Line("global::System.ReadOnlySpan<byte> name = reader.ReadName();");
+        code.Line("Find:");
+        EmitSwitch(members);
+        code.Line();
+        code.Line($"if (reader.SkipToName(0x{filter:X}, out name))");
+        code.Line("    goto Find;");
+        code.Line("goto End;");
+        EmitMembers(members, "goto Next;");
+        code.Line();
+        if (members.Length > 1)
+            code.Line("Next:");
+        code.Line($"if (reader.NextName(0x{filter:X}, out name))");
+        code.Line("    goto Find;");
+        code.Close();
+        code.Line();
+        code.Line("End:");
+    }
+
     private bool SkipsToNames(MemberModel[] members) => members.Length > 0 && !type.IsListed && !type.RejectsUnknownMembers && type.ExtraMembers is null;
 
     private void EmitSwitch(MemberModel[] members)
@@ -142,7 +157,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Line();
     }
 
-    private void EmitMembers(MemberModel[] members)
+    private void EmitMembers(MemberModel[] members, string otherwise)
     {
         for (int index = 0; index < members.Length; index++)
         {
@@ -152,7 +167,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             if (index + 1 < members.Length)
             {
                 code.Line($"if (!reader.TryReadName({Literals.Utf8($",{Literals.Quote(members[index + 1].JsonName)}")}))");
-                code.Line("    continue;");
+                code.Line($"    {otherwise}");
             }
         }
     }

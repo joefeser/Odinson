@@ -48,7 +48,7 @@ public static Order ReadJson(ref JsonReader reader)
     int valueId = default!;
     string valueCustomer = default!;
     decimal valueTotal = default!;
-    for (bool more = reader.StartObject(); more; more = reader.NextMember())
+    if (reader.StartObject())
     {
         if (reader.TryReadName("\"Id\":"u8))
             goto ReadId;
@@ -73,28 +73,33 @@ public static Order ReadJson(ref JsonReader reader)
 
         if (reader.SkipToName(0x20080800000000, out name))
             goto Find;
-        break;
+        goto End;
 
         ReadId:
         {
             valueId = (int)reader.ReadSigned(int.MaxValue);
         }
         if (!reader.TryReadName(",\"Customer\":"u8))
-            continue;
+            goto Next;
 
         ReadCustomer:
         {
             valueCustomer = reader.ReadStringOrNull();
         }
         if (!reader.TryReadName(",\"Total\":"u8))
-            continue;
+            goto Next;
 
         ReadTotal:
         {
             valueTotal = reader.ReadDecimal();
         }
+
+        Next:
+        if (reader.NextName(0x20080800000000, out name))
+            goto Find;
     }
 
+    End:
     if (reader.Failed)
         return default!;
     var result = new Order(valueId, valueCustomer, valueTotal);

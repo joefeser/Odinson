@@ -36,6 +36,9 @@ internal static class MemberWalker
         position++;
         if (At(json, position) != '"')
         {
+            // A space, or a line end and the next line's spaces.
+            if (At(json, position) is not ((byte)' ' or (byte)'\n'))
+                return NotFound;
             position += At(json, position) == '\n' ? 1 + CountSpaces(json, position + 1) : 1;
             if (At(json, position) != '"')
                 return NotFound;
