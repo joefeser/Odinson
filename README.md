@@ -160,31 +160,31 @@ straight into your object, with no converters, metadata or lookups in between.
 Against System.Text.Json (STJ) with its source generator, Odinson is 1.95 to 10.4 times faster
 here, on .NET 11 with the JIT and as Native AOT:
 
-| Apple M1 | JIT: STJ | Odinson | Faster | Native AOT: STJ | Odinson | Faster |
+| Apple M1 | JIT: STJ | Odinson | Faster | Native AOT: STJ | Odinson | Faster |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Read a tiny event | 106 ns | **15.6 ns** | 6.8× | 144 ns | **15.4 ns** | 9.3× |
-| Write it | 26 ns | **12.3 ns** | 2.1× | 32 ns | **13.1 ns** | 2.5× |
-| Read an order with eight lines | 3.5 µs | **0.83 µs** | 4.3× | 4.7 µs | **1.0 µs** | 4.5× |
-| Write it | 1.1 µs | **0.50 µs** | 2.3× | 1.5 µs | **0.75 µs** | 2.0× |
-| Read a large object, 79 properties in 31 KB | 68 µs | **25 µs** | 2.7× | 101 µs | **31 µs** | 3.3× |
-| Write it | 33 µs | **14 µs** | 2.3× | 45 µs | **20 µs** | 2.3× |
-| Read a discussion, replies 60 levels deep, 13 KB | 39 µs | **9.3 µs** | 4.1× | 52 µs | **11 µs** | 4.8× |
-| Write it | 8.3 µs | **4.1 µs** | 2.0× | 12 µs | **5.5 µs** | 2.2× |
-| Read a hundred messages in Japanese, 36 KB | 135 µs | **50 µs** | 2.7× | 166 µs | **54 µs** | 3.1× |
-| Write them | 32 µs | **10 µs** | 3.2× | 42 µs | **13 µs** | 3.2× |
+| Read a tiny event | 106 ns | **15.6 ns** | 6.8× | 144 ns | **15.4 ns** | 9.3× |
+| Write it | 26 ns | **12.3 ns** | 2.1× | 32 ns | **13.1 ns** | 2.5× |
+| Read an order with eight lines | 3.5 µs | **0.83 µs** | 4.3× | 4.7 µs | **1.0 µs** | 4.5× |
+| Write it | 1.1 µs | **0.50 µs** | 2.3× | 1.5 µs | **0.75 µs** | 2.0× |
+| Read a large object, 79 properties in 31 KB | 68 µs | **25 µs** | 2.7× | 101 µs | **31 µs** | 3.3× |
+| Write it | 33 µs | **14 µs** | 2.3× | 45 µs | **20 µs** | 2.3× |
+| Read a discussion, replies 60 levels deep, 13 KB | 39 µs | **9.3 µs** | 4.1× | 52 µs | **11 µs** | 4.8× |
+| Write it | 8.3 µs | **4.1 µs** | 2.0× | 12 µs | **5.5 µs** | 2.2× |
+| Read a hundred messages in Japanese, 36 KB | 135 µs | **50 µs** | 2.7× | 166 µs | **54 µs** | 3.1× |
+| Write them | 32 µs | **10 µs** | 3.2× | 42 µs | **13 µs** | 3.2× |
 
-| Intel i7 | JIT: STJ | Odinson | Faster | Native AOT: STJ | Odinson | Faster |
+| Intel i7 | JIT: STJ | Odinson | Faster | Native AOT: STJ | Odinson | Faster |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Read a tiny event | 209 ns | **28 ns** | 7.6× | 288 ns | **28 ns** | 10.4× |
-| Write it | 49 ns | **25 ns** | 1.95× | 61 ns | **24 ns** | 2.5× |
-| Read an order with eight lines | 7.0 µs | **1.6 µs** | 4.3× | 9.3 µs | **2.1 µs** | 4.5× |
-| Write it | 2.2 µs | **0.98 µs** | 2.3× | 3.1 µs | **1.2 µs** | 2.5× |
-| Read a large object, 79 properties in 31 KB | 149 µs | **49 µs** | 3.1× | 203 µs | **59 µs** | 3.4× |
-| Write it | 66 µs | **27 µs** | 2.4× | 92 µs | **34 µs** | 2.7× |
-| Read a discussion, replies 60 levels deep, 13 KB | 76 µs | **16 µs** | 4.8× | 101 µs | **19 µs** | 5.2× |
-| Write it | 16 µs | **7.6 µs** | 2.1× | 22 µs | **8.1 µs** | 2.7× |
-| Read a hundred messages in Japanese, 36 KB | 202 µs | **74 µs** | 2.7× | 265 µs | **86 µs** | 3.1× |
-| Write them | 64 µs | **19 µs** | 3.3× | 69 µs | **22 µs** | 3.1× |
+| Read a tiny event | 209 ns | **28 ns** | 7.6× | 288 ns | **28 ns** | 10.4× |
+| Write it | 49 ns | **25 ns** | 1.95× | 61 ns | **24 ns** | 2.5× |
+| Read an order with eight lines | 7.0 µs | **1.6 µs** | 4.3× | 9.3 µs | **2.1 µs** | 4.5× |
+| Write it | 2.2 µs | **0.98 µs** | 2.3× | 3.1 µs | **1.2 µs** | 2.5× |
+| Read a large object, 79 properties in 31 KB | 149 µs | **49 µs** | 3.1× | 203 µs | **59 µs** | 3.4× |
+| Write it | 66 µs | **27 µs** | 2.4× | 92 µs | **34 µs** | 2.7× |
+| Read a discussion, replies 60 levels deep, 13 KB | 76 µs | **16 µs** | 4.8× | 101 µs | **19 µs** | 5.2× |
+| Write it | 16 µs | **7.6 µs** | 2.1× | 22 µs | **8.1 µs** | 2.7× |
+| Read a hundred messages in Japanese, 36 KB | 202 µs | **74 µs** | 2.7× | 265 µs | **86 µs** | 3.1× |
+| Write them | 64 µs | **19 µs** | 3.3× | 69 µs | **22 µs** | 3.1× |
 
 The JIT was warm: it had compiled everything again with what it learned while the program ran.
 Native AOT has no such second chance, so most numbers are higher there, for both libraries.
@@ -201,12 +201,12 @@ the program wants a small part of each of 100 tweets. Each library fills the sam
 
 | | Apple M1 | Intel i7 |
 | --- | ---: | ---: |
-| simdjson in C++, the whole document checked | 213 µs | 326 µs |
-| **Odinson, JIT** | **269 µs** | **386 µs** |
-| **Odinson, Native AOT** | **291 µs** | **424 µs** |
-| System.Text.Json, JIT | 772 µs | 1,148 µs |
-| System.Text.Json, Native AOT | 1,050 µs | 1,590 µs |
-| simdjson on demand, skipped parts not checked | 142 µs | 213 µs |
+| simdjson in C++, the whole document checked | 213 µs | 326 µs |
+| **Odinson, JIT** | **269 µs** | **386 µs** |
+| **Odinson, Native AOT** | **291 µs** | **424 µs** |
+| System.Text.Json, JIT | 772 µs | 1,148 µs |
+| System.Text.Json, Native AOT | 1,050 µs | 1,590 µs |
+| simdjson on demand, skipped parts not checked | 142 µs | 213 µs |
 
 Why isn't Odinson as fast?
 
@@ -248,10 +248,10 @@ to 12 members each:
 
 | | System.Text.Json | Odinson | Smaller |
 | --- | ---: | ---: | ---: |
-| 10 types, compiled for speed (`-O3`) | 2,763 KB | **657 KB** | 4.2× |
-| 30 types, compiled for speed | 4,371 KB | **838 KB** | 5.2× |
-| 10 types, compiled for size (`-Oz`) | 1,342 KB | **320 KB** | 4.2× |
-| 30 types, compiled for size | 2,018 KB | **381 KB** | 5.3× |
+| 10 types, compiled for speed (`-O3`) | 2,763 KB | **657 KB** | 4.2× |
+| 30 types, compiled for speed | 4,371 KB | **838 KB** | 5.2× |
+| 10 types, compiled for size (`-Oz`) | 1,342 KB | **320 KB** | 4.2× |
+| 30 types, compiled for size | 2,018 KB | **381 KB** | 5.3× |
 
 Without JSON the same program is 52 to 58 KB at `-O3` and 32 to 36 KB at `-Oz`.
 
