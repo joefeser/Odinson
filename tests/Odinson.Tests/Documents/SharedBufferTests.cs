@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json.Serialization;
 using Odinson.Documents;
+using Odinson.Reading;
 
 namespace Odinson.Tests.Documents;
 
@@ -146,6 +147,36 @@ public sealed class SharedBufferTests
 
     // Without the runtime's string builders, which use the pool themselves and leave the text there.
     private static string Repeat(int count) => new StringBuilder(Secret.Length * count).Insert(0, Secret, count).ToString();
+
+    // The decoder stores sixteen characters at a time, and so some after the last one that counts.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\\n")]
+    [InlineData("\\uD800")]
+    [InlineData("\u00FF")]
+    public void NothingIsLeftBehindTheEndOfDecodedText(string end)
+    {
+        for (int count = 90; count < 130; count++)
+        {
+            string text = string.Concat(Enumerable.Repeat("\u65E5\u672Csecret\u00E9", count / 3)) + new string('s', count % 17);
+
+            // A single byte of 255 is not UTF-8.
+            byte[] raw = [.. Encoding.UTF8.GetBytes(text), .. Encoding.Latin1.GetBytes(end), .. Encoding.UTF8.GetBytes(new string('\u672C', 9))];
+            ForEachSize(static _ => { }, Clear<char>);
+
+            TextDecoder.TryGetString(raw, TextTraits.Escaped | TextTraits.NonAscii, out _);
+
+            ForEachSize(static _ => { }, AssertEmpty);
+        }
+    }
+
+    private static void AssertEmpty(int size)
+    {
+        char[][] rented = Rent<char>(size);
+        foreach (char[] buffer in rented)
+            Assert.Equal(-1, buffer.AsSpan().IndexOfAnyExcept('\0'));
+        Return(rented);
+    }
 
     private static void AssertClean(Action run)
     {

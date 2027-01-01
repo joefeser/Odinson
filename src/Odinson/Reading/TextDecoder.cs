@@ -33,7 +33,7 @@ internal static class TextDecoder
         bool valid = TryDecode(raw, buffer, out int length);
         text = valid ? new string(buffer[..length]) : string.Empty;
         if (rented is not null)
-            SharedBuffer.Return(rented, length);
+            SharedBuffer.Return(rented, raw.Length); // The decoder also writes some after the end.
         return valid;
     }
 
