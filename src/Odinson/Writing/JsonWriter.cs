@@ -80,9 +80,9 @@ public ref struct JsonWriter
         if (_due == Due.Nothing || !IsInObject)
             Fail(WroteWrong());
         if (_due == Due.Comma)
-            PutRaw(","u8);
+            PutByte((byte)',');
         PutString(name);
-        PutRaw(":"u8);
+        PutByte((byte)':');
     }
 
     /// <summary>Writes a string, or null.</summary>
@@ -509,7 +509,7 @@ public ref struct JsonWriter
         if (_depth == _floor || IsInObject)
             Fail(WroteWrong());
         else
-            PutRaw(","u8);
+            PutByte((byte)',');
     }
 
     private void PutByte(byte value)
