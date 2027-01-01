@@ -160,7 +160,9 @@ internal readonly struct ByteBlock
     {
         Vector128<byte> low = Vector128.Create((byte)144, 128, 128, 128, 128, 128, 128, 128, 128, 160, 162, 132, 193, 168, 128, 128);
         Vector128<byte> high = Vector128.Create((byte)160, 128, 17, 2, 0, 76, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0);
-        return Vector128.ShuffleNative(low, bytes & Vector128.Create((byte)15)) & Vector128.ShuffleNative(high, (bytes.AsUInt16() >> 4).AsByte() & Vector128.Create((byte)15));
+        // Only ARM64 shifts single bytes.
+        Vector128<byte> highHalf = AdvSimd.IsSupported ? AdvSimd.ShiftRightLogical(bytes, 4) : (bytes.AsUInt16() >> 4).AsByte() & Vector128.Create((byte)15);
+        return Vector128.ShuffleNative(low, bytes & Vector128.Create((byte)15)) & Vector128.ShuffleNative(high, highHalf);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
