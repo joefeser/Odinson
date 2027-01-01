@@ -70,7 +70,9 @@ internal sealed class Compiled
         SyntaxTree sample = Parse(source, "Sample.cs");
         OutputKind kind = sample.GetRoot().ChildNodes().Any(static node => node is GlobalStatementSyntax) ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
         _compilation = CSharpCompilation.Create("Sample", [.. others.Select((other, i) => Parse(other, $"Other{i}.cs")), sample], [.. References, .. libraries],
-            new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable));
+            // The SDK switches these off too: a library for .NET 10 is used on a later .NET.
+            new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable)
+                .WithSpecificDiagnosticOptions([new("CS1701", ReportDiagnostic.Suppress), new("CS1702", ReportDiagnostic.Suppress)]));
         _driver = CSharpGeneratorDriver.Create([new OdinsonGenerator().AsSourceGenerator()], parseOptions: _options,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
         Run();

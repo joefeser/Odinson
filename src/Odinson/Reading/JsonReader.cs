@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Odinson.Reading;
 
@@ -16,10 +17,14 @@ public ref partial struct JsonReader
     private const int MaxDepth = 64;
 
     private readonly ReadOnlySpan<byte> _json;
+    private ReadOnlySpan<byte> _name;
     private int _position;
     private int _depth;
     private JsonError _error;
     private int _errorPosition;
+
+    // Whether the walker may look for members. Where it finds a fault, the reader goes on alone, or each step would look again.
+    private bool _isWalkable = true;
 
     // For an error whose text says more than its kind.
     private JsonFault? _fault;
@@ -94,8 +99,13 @@ public ref partial struct JsonReader
         ReadOnlySpan<byte> name = ReadRawName(out TextTraits traits);
         if ((traits & TextTraits.Escaped) != 0 && !TextDecoder.TryUnescape(name, out name))
             Fail(JsonError.InvalidText, start);
+        _name = name;
         return name;
     }
+
+    /// <summary>The name that was read last.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly ReadOnlySpan<byte> Name => _name;
 
     /// <summary>Reads a member's name and its colon as text, for a dictionary's key.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -261,6 +271,116 @@ public ref partial struct JsonReader
         }
 
         SkipByTokens();
+    }
+
+    /// <summary>Reads the next member's name and its colon, from a value's end. False at the object's end.</summary>
+    /// <remarks>Members whose names the filter does not let pass are passed over.</remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool NextName(ulong filter)
+    {
+        // Small objects end here.
+        int position = _position;
+        if ((uint)position < (uint)_json.Length && _json[position] == '}')
+        {
+            _position = position + 1;
+            _depth--;
+            return false;
+        }
+
+        return FindNextName(filter);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool FindNextName(ulong filter)
+    {
+        if (!TryReadNextName(_position))
+        {
+            if (!NextMember())
+                return false;
+            ReadName();
+        }
+
+        return NameFilter.MayHold(filter, _name) || SkipToName(filter);
+    }
+
+    /// <summary>Passes over a member's value and reads the next member's name and its colon. False at the object's end.</summary>
+    /// <remarks>Members whose names the filter does not let pass are passed over too.</remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public bool SkipToName(ulong filter)
+    {
+        if (ValueWalker.CanFindNames && _isWalkable)
+            return Jump(filter);
+
+        // A short value and the name after it are passed in one step.
+        do
+        {
+            if (!TryStep())
+            {
+                Skip();
+                if (!NextMember())
+                    return false;
+                ReadName();
+            }
+
+            if (NameFilter.MayHold(filter, _name))
+                return true;
+        }
+        while (true);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryStep()
+    {
+        int end = MemberWalker.FindValueEnd(_json, _position);
+        return end != MemberWalker.NotFound && TryReadNextName(end);
+    }
+
+    // The usual forms only. Otherwise nothing is read.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryReadNextName(int end)
+    {
+        ReadOnlySpan<byte> json = _json;
+        int quote = MemberWalker.FindNameEnd(json, end, out int start);
+        if (quote == MemberWalker.NotFound)
+            return false;
+
+        _position = quote + 2;
+        _name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
+        return true;
+    }
+
+    private bool Jump(ulong filter)
+    {
+        int found = ValueWalker.FindName(_json, _position, MaxDepth - _depth + 1, filter, out int length);
+        if (found == ValueWalker.NotFound)
+        {
+            // What it does not like comes before the next wanted member, so no later jump would get past it either.
+            _isWalkable = false;
+            return SkipToName(filter);
+        }
+
+        if (found > ValueWalker.NotFound)
+        {
+            _position = found;
+            _depth--;
+            return false;
+        }
+
+        _position = ~found;
+        ReadOnlySpan<byte> rest = _json[(_position + 1)..];
+        if ((uint)length < (uint)rest.Length - 1 && rest[length + 1] == ':')
+        {
+            _position += length + 3;
+            _name = rest[..length];
+        }
+        else
+        {
+            ReadName();
+        }
+
+        return true;
     }
 
     // Finds the error and its place, or the end of a value that is neither an object nor an array.

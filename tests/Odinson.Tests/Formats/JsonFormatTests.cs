@@ -85,13 +85,26 @@ public class JsonFormatTests
         byte[] json = Encoding.UTF8.GetBytes(text);
         Reference.AssertSame(json, JsonFormat.ReadChar);
         Reference.AssertSame(json, JsonFormat.ReadGuid);
-        Reference.AssertSame(json, static (ref JsonReader reader) => JsonFormat.ReadDateTime(ref reader));
-        Reference.AssertSame(json, static (ref JsonReader reader) => JsonFormat.ReadDateTimeOffset(ref reader));
+        if (Environment.Version.Major >= 11 && text.Contains("T24", StringComparison.OrdinalIgnoreCase))
+        {
+            // The end of a day, which System.Text.Json accepts since .NET 11.
+            Assert.NotNull(Reference.Run(json, static (ref JsonReader reader) => JsonFormat.ReadDateTime(ref reader)).Error);
+            Assert.NotNull(Reference.Run(json, static (ref JsonReader reader) => JsonFormat.ReadDateTimeOffset(ref reader)).Error);
+        }
+        else
+        {
+            Reference.AssertSame(json, static (ref JsonReader reader) => JsonFormat.ReadDateTime(ref reader));
+            Reference.AssertSame(json, static (ref JsonReader reader) => JsonFormat.ReadDateTimeOffset(ref reader));
+        }
+
         Reference.AssertSame(json, JsonFormat.ReadDateOnly);
         Reference.AssertSame(json, JsonFormat.ReadTimeOnly);
         Reference.AssertSame(json, JsonFormat.ReadTimeSpan);
         Reference.AssertSame(json, static (ref JsonReader reader) => reader.TryReadNull() ? null : JsonFormat.ReadUri(ref reader));
-        Reference.AssertSame(json, static (ref JsonReader reader) => reader.TryReadNull() ? null : JsonFormat.ReadVersion(ref reader));
+        if (Environment.Version.Major >= 11 && text.StartsWith("\"+"))
+            Assert.NotNull(Reference.Run(json, static (ref JsonReader reader) => JsonFormat.ReadVersion(ref reader)).Error); // Accepted there since .NET 11.
+        else
+            Reference.AssertSame(json, static (ref JsonReader reader) => reader.TryReadNull() ? null : JsonFormat.ReadVersion(ref reader));
         if (!isString)
             return;
 

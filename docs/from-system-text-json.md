@@ -99,7 +99,10 @@ True
   derived types: use an abstract class.
 - **A date with a point but no digits after it**, such as `2024-01-01T00:00:00.Z` or
   `2024-01-01T00:00:00.+01:00`, is an error. System.Text.Json accepts it.
+- **The hour 24 in a date**, as in `2024-01-01T24:00:00`, and **a plus sign before a `Version`**,
+  as in `+1.2`, are errors. System.Text.Json accepts them since .NET 11.
 - **Messages of exceptions** have other words. Path, line and position are the same.
+  Only for a name that isn't valid text the position can differ, by the white space before it.
 
 ## Members of type object
 

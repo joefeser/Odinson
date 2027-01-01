@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Odinson.Generator.Model;
+using Odinson.Reading;
 
 namespace Odinson.Generator.Emission;
 
@@ -60,6 +61,12 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
 
     private void EmitLoop(MemberModel[] members)
     {
+        if (SkipsToNames(members))
+        {
+            EmitJumps(members);
+            return;
+        }
+
         code.Open("for (bool more = reader.StartObject(); more; more = reader.NextMember())");
         if (members.Length + _unread.Length == 0 && type.ExtraMembers is null && !type.IsListed)
         {
@@ -88,12 +95,48 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         if (members.Length > 0)
         {
             code.Line("continue;");
-            EmitMembers(members);
+            EmitMembers(members, "continue;");
         }
 
         code.Close();
         code.Line();
     }
+
+    // Members that no one wants often come in a row. The reader goes past all of them, from a value or from a value's end.
+    // The loop has one entrance, and the reader keeps the name. WebAssembly has no free jumps and no addresses of locals, so a
+    // second entrance or an out parameter would take much code there.
+    private void EmitJumps(MemberModel[] members)
+    {
+        ulong filter = members.Aggregate(0UL, static (all, member) => NameFilter.Add(all, System.Text.Encoding.UTF8.GetBytes(member.JsonName)));
+        code.Open("if (reader.StartObject())");
+        code.Line($"bool isFirst = reader.TryReadName({Literals.Utf8(Literals.Quote(members[0].JsonName))});");
+        code.Line("if (!isFirst)");
+        code.Line("    reader.ReadName();");
+        code.Line();
+        code.Open("while (true)");
+        code.Open("if (isFirst)");
+        code.Line("isFirst = false;");
+        code.Line($"goto {_variables.Label(members[0])};");
+        code.Close();
+        code.Line();
+        code.Line("global::System.ReadOnlySpan<byte> name = reader.Name;");
+        EmitSwitch(members);
+        code.Line();
+        code.Line($"if (reader.SkipToName(0x{filter:X}))");
+        code.Line("    continue;");
+        code.Line("break;");
+        EmitMembers(members, "goto Next;");
+        code.Line();
+        if (members.Length > 1)
+            code.Line("Next:");
+        code.Line($"if (!reader.NextName(0x{filter:X}))");
+        code.Line("    break;");
+        code.Close();
+        code.Close();
+        code.Line();
+    }
+
+    private bool SkipsToNames(MemberModel[] members) => members.Length > 0 && !type.IsListed && !type.RejectsUnknownMembers && type.ExtraMembers is null;
 
     private void EmitSwitch(MemberModel[] members)
     {
@@ -124,7 +167,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Line();
     }
 
-    private void EmitMembers(MemberModel[] members)
+    private void EmitMembers(MemberModel[] members, string otherwise)
     {
         for (int index = 0; index < members.Length; index++)
         {
@@ -134,7 +177,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
             if (index + 1 < members.Length)
             {
                 code.Line($"if (!reader.TryReadName({Literals.Utf8($",{Literals.Quote(members[index + 1].JsonName)}")}))");
-                code.Line("    continue;");
+                code.Line($"    {otherwise}");
             }
         }
     }

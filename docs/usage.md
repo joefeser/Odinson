@@ -846,7 +846,8 @@ public partial class Person
 - The setting must be on all types of a document that can be part of a cycle. If one lacks it,
   the build says which.
 - Finding cycles costs little. 121 departments that each know the one above them, 7.7 KB of
-  JSON, take 5.1 µs on an Apple M1. System.Text.Json takes 20.6 µs with the same option.
+  JSON, take 5.1 µs on an Apple M1 as Native AOT. System.Text.Json takes 20.6 µs with the same
+  option.
 - Reading doesn't change. The null is read as null, so the link is gone.
 
 Without `IgnoreCycles`, `WriteJson` to a stream may have sent a part of the document before it
@@ -1078,3 +1079,15 @@ dotnet publish -c Release
 
 It works the same for WebAssembly. [samples/WebAssembly](../samples/WebAssembly) builds with
 [NetWasm](https://github.com/zion-sati/NetWasm).
+
+On x64, Native AOT compiles for processors without AVX2 unless you say otherwise, so that the
+program starts on old ones too. If yours only has to run on processors from about 2013 on,
+this lets Odinson and .NET itself use AVX2:
+
+```
+dotnet publish -c Release -p:IlcInstructionSet=x86-64-v3
+```
+
+If you only publish for x64, it can go into the project file as
+`<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`. Such a program doesn't start on a processor
+without them. ARM64 needs no setting, and without Native AOT, .NET uses what the processor has.

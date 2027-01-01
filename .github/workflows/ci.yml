@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The tests run on .NET 10 whichever SDK builds them.
+      # The package and the tests are built for .NET 10 whichever SDK builds them.
       - name: Install .NET
         id: dotnet
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
@@ -57,6 +57,10 @@ jobs:
 
       - name: Test
         run: dotnet test tests/Odinson.Tests -c Release --no-build
+
+      - name: Test on .NET 11
+        if: matrix.sdk == '11.0'
+        run: DOTNET_ROLL_FORWARD=LatestMajor dotnet test tests/Odinson.Tests -c Release --no-build
 
       # The code for older x64 processors, fully optimized from the start, and the code without vector instructions.
       - name: Test as on older processors

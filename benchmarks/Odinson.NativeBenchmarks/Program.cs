@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Odinson.Benchmarks;
 
-// Runs one operation a given number of times as Native AOT, for perf to count, and prints the best time of several rounds.
+// Runs one operation a given number of times, as Native AOT for perf to count, and prints the best time of several rounds.
 internal static class Program
 {
     private const int Rounds = 5;
@@ -19,8 +19,7 @@ internal static class Program
             return 1;
         }
 
-        // Once before counting, for what is created at the first use.
-        run();
+        WarmUp.Run(run);
         TimeSpan best = TimeSpan.MaxValue;
         using (new PerfControl(Environment.GetEnvironmentVariable("PERF_COMMANDS"), Environment.GetEnvironmentVariable("PERF_ANSWERS")))
         {
