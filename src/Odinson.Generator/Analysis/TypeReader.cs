@@ -151,6 +151,9 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
                 continue;
             }
 
+            // Also of a member that is ignored: it is one of the names that the type knows.
+            if (!UnicodeText.IsWhole(NameOf(found, settings)))
+                Report(Diagnostics.HalfACharacter, found.Symbol, $"{type.Name}.{found.Symbol.Name}");
             MemberModel? member = CreateMember(type, attributes, found, parameter, settings, condition);
             if (member is not null)
                 members.Add((found.Attributes.Argument<int>("JsonPropertyOrder"), member));

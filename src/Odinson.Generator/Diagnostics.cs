@@ -72,12 +72,14 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor IdleCondition = new("ODIN022", "The condition has no effect",
         "WhenWriting and WhenReading have no effect as the DefaultIgnoreCondition of '{0}', as in System.Text.Json. Use [JsonIgnore] with them.",
         "Odinson", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+    public static readonly DiagnosticDescriptor HalfACharacter = Error("ODIN023", "The JSON name is no text",
+        "The JSON name of '{0}' has half of a surrogate pair");
 
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
         RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
-        MixedReferenceHandling, UnsupportedReferenceHandler, Misplaced, OldLanguageForList, OwnMethod, IgnoresAll, IdleCondition,
+        MixedReferenceHandling, UnsupportedReferenceHandler, Misplaced, OldLanguageForList, OwnMethod, IgnoresAll, IdleCondition, HalfACharacter,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

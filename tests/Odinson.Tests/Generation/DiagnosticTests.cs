@@ -59,6 +59,9 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, int>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: its type is not Dictionary<string, JsonAny> or IDictionary<string, JsonAny>")]
     [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny> X { get; } = []; }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it needs a getter and a setter")]
     [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { set { } } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it needs a getter and a setter")]
+    [InlineData("[Json] partial class A { [JsonPropertyName(\"a\\ud800\")] public int X { get; set; } }", "ODIN023 The JSON name of 'A.X' has half of a surrogate pair")]
+    [InlineData("[Json] partial class A { [JsonPropertyName(\"\\udc00a\"), JsonIgnore] public int X { get; set; } }", "ODIN023 The JSON name of 'A.X' has half of a surrogate pair")]
+    [InlineData("[Json] partial record A([property: JsonPropertyName(\"a\\ud800\")] int X);", "ODIN023 The JSON name of 'A.X' has half of a surrogate pair")]
     [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN015 The derived types of 'A' can't be used: it lists none with [JsonDerivedType]")]
     [InlineData("[Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\ud800\"), JsonDerivedType(typeof(A), \"a\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of the member that says the type has half of a surrogate pair")]
     [InlineData("[Json, JsonDerivedType(typeof(A), \"a\")] abstract partial class A;", "ODIN015 The derived types of 'A' can't be used: 'A' is abstract")]
@@ -302,6 +305,8 @@ public sealed class DiagnosticTests
     [InlineData("[Obsolete] class O; [Json] partial class A { [Obsolete] public int X { get; set; } }")]
     [InlineData("[Json] readonly partial struct A { public int X { get; init; } }")]
     [InlineData("[Json] partial class B : A; [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\ud83d\\ude00\"), JsonDerivedType(typeof(B), \"b\")] partial class A;")]
+    [InlineData("[Json] partial class A { [JsonPropertyName(\"a\\ud83d\\ude00\")] public int X { get; set; } }")]
+    [InlineData("[Json] partial record A(string X = \"a\\ud800\", char Y = '\\ud800');")]
     public void TheGeneratedCodeCompiles(string source)
     {
         var compiled = new Compiled(source);
