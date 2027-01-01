@@ -36,6 +36,14 @@ internal static class TextDecoder
         return valid;
     }
 
+    // The bytes as they stand, with U+FFFD in place of what is not UTF-8.
+    public static string GetValidString(ReadOnlySpan<byte> utf8)
+    {
+        var characters = new char[utf8.Length];
+        Utf8.ToUtf16(utf8, characters, out _, out int length);
+        return new string(characters, 0, length);
+    }
+
     // Text never has more code units than its bytes, so a destination as long as raw always suffices.
     public static bool TryDecode(ReadOnlySpan<byte> raw, Span<char> destination, out int length)
     {

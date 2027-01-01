@@ -21,7 +21,7 @@ public ref partial struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
-    // For JsonError.Other only.
+    // For an error whose text says more than its kind.
     private JsonFault? _fault;
 
     // How deep the converter that reads now was called. It can't leave the object or array around its value.
@@ -283,14 +283,14 @@ public ref partial struct JsonReader
     {
         if (Failed)
             return;
-        var present = new List<string>();
+        string missing = "";
         foreach (string? name in names)
         {
             if (name is not null)
-                present.Add(name);
+                missing = string.Concat(missing, missing.Length == 0 ? "" : ", ", name);
         }
 
-        Fail(new JsonFault($"The object lacks required members: {string.Join(", ", present)}."), _position);
+        Fail(JsonError.MissingMember, new JsonFault(string.Concat("The object lacks required members: ", missing, ".")), _position);
     }
 
     /// <summary>Stops at a member that its type does not know.</summary>
@@ -302,7 +302,7 @@ public ref partial struct JsonReader
     public void FailKind(scoped ReadOnlySpan<byte> kind)
     {
         Peek();
-        Fail(new JsonFault($"The object is of a type that is not in the list of derived types: {Encoding.UTF8.GetString(kind)}."), _position);
+        Fail(JsonError.InvalidDerivedType, new JsonFault(string.Concat("The object is of a type that is not in the list of derived types: ", TextDecoder.GetValidString(kind), ".")), _position);
     }
 
     /// <summary>Stops at an object that doesn't say which type it is, unless it has another error.</summary>
@@ -312,7 +312,7 @@ public ref partial struct JsonReader
         Peek();
         int start = _position;
         Skip();
-        Fail(new JsonFault("The object doesn't say which derived type it is, and the type itself is abstract."), start);
+        Fail(JsonError.InvalidDerivedType, new JsonFault("The object doesn't say which derived type it is, and the type itself is abstract."), start);
     }
 
     /// <summary>Reads a string or null.</summary>
@@ -322,16 +322,21 @@ public ref partial struct JsonReader
     /// <summary>Checks that the document ends here, and throws the first error if there was one.</summary>
     internal void End()
     {
+        ExpectEnd();
+        ThrowIfFailed();
+    }
+
+    // The same without an exception.
+    internal void ExpectEnd()
+    {
         if (Peek() >= 0)
             Fail(JsonError.DataAfterValue);
-        ThrowIfFailed();
     }
 
     // The same for a value that begins somewhere in a longer document.
     internal void EndInside(JsonOrigin origin)
     {
-        if (Peek() >= 0)
-            Fail(JsonError.DataAfterValue);
+        ExpectEnd();
         if (Failed)
             JsonErrors.ThrowInside(origin, _json, _error, _errorPosition, _fault);
     }
@@ -384,7 +389,7 @@ public ref partial struct JsonReader
         return Failed ? default : _json[range];
     }
 
-    internal void FailSecondKind() => Fail(new JsonFault("The object says twice which type it is."), _position);
+    internal void FailSecondKind() => Fail(JsonError.InvalidDerivedType, new JsonFault("The object says twice which type it is."), _position);
 
     // A name was not UTF-8. Its value comes next.
     internal void FailName() => Fail(JsonError.InvalidText);
@@ -554,11 +559,11 @@ public ref partial struct JsonReader
 
     private void Fail(JsonError error) => Fail(error, _position);
 
-    private void Fail(JsonFault fault, int position)
+    private void Fail(JsonError error, JsonFault fault, int position)
     {
         if (!Failed)
             _fault = fault;
-        Fail(JsonError.Other, position);
+        Fail(error, position);
     }
 
     // Going to the end makes every further call stop at once.

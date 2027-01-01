@@ -16,6 +16,7 @@ string json = order!.ToJson();
 - Reads UTF-8 bytes, text and streams. Writes to buffers, streams, bytes and text.
 - Reads and writes streams asynchronously too, and long arrays and JSON lines one element
   at a time.
+- `TryFromJson` reads without exceptions, and says what is wrong and where.
 - Classes, records, structs, constructors, `required` and `init` members, enums as
   numbers or names, numbers in strings, collections and dictionaries.
 - Derived types, and `JsonAny` for JSON that no type describes.

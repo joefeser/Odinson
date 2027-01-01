@@ -149,13 +149,13 @@ all must have the setting, because else the result would depend on where the cyc
 ## Errors
 
 In generated code, the reader and writer work on spans, allocate nothing and never throw.
-The first error is kept as a state with its position, every later call returns at once, and the
-entry method throws one `JsonException`. It carries line, position and path. The path
-is found by scanning the document again up to the error, so reading pays nothing for
-it.
+The first error is kept as a state with its position, and every later call returns at once.
+`TryFromJson` returns that state. The other entry methods throw one `JsonException` with line,
+position and path. The path is found by scanning the document again up to the error, so
+reading pays nothing for it.
 
 A converter must not see made-up values after an error. The methods it calls, such as
-`reader.GetDecimal()`, therefore throw at once.
+`reader.GetDecimal()`, therefore throw at once. `TryFromJson` catches what they throw.
 
 ## Converters
 

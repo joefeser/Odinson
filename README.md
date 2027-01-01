@@ -34,7 +34,7 @@ for exactly the types you marked, and you can step into every line of it.
 [API and compiler messages](docs/reference.md) ·
 [Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
 
-<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 29 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.0 and 9.4 microseconds; writing the order 1.2 and 3.0 microseconds; reading a large object 59 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 901 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 387 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
+<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 29 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.0 and 9.4 microseconds; writing the order 1.2 and 3.0 microseconds; reading a large object 59 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 859 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 370 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
 ## Less work, less time
 
@@ -86,10 +86,10 @@ to 12 members each:
 
 | | System.Text.Json | Odinson | Smaller |
 | --- | ---: | ---: | ---: |
-| 10 types, compiled for speed (`-O3`) | 2,763 KB | **691 KB** | 4.0× |
-| 30 types, compiled for speed | 4,371 KB | **901 KB** | 4.9× |
-| 10 types, compiled for size (`-Oz`) | 1,342 KB | **329 KB** | 4.1× |
-| 30 types, compiled for size | 2,018 KB | **387 KB** | 5.2× |
+| 10 types, compiled for speed (`-O3`) | 2,763 KB | **648 KB** | 4.3× |
+| 30 types, compiled for speed | 4,371 KB | **859 KB** | 5.1× |
+| 10 types, compiled for size (`-Oz`) | 1,342 KB | **310 KB** | 4.3× |
+| 30 types, compiled for size | 2,018 KB | **370 KB** | 5.5× |
 
 Without JSON the same program is 52 to 58 KB at `-O3` and 32 to 36 KB at `-Oz`.
 
@@ -121,8 +121,8 @@ adds 80 KB and 34 KB.
   dates, GUIDs, enums, lists and a nested record, in a different selection and order for each
   type. If the types were alike, the compiler would merge their code and the numbers would
   look better than your program's.
-- **Compressed size:** with Brotli 11, 137 KB against 300 KB for 10 types compiled for speed
-  and 149 KB against 336 KB for 30, and 108 KB against 246 KB and 115 KB against 277 KB
+- **Compressed size:** with Brotli 11, 129 KB against 300 KB for 10 types compiled for speed
+  and 141 KB against 336 KB for 30, and 103 KB against 246 KB and 109 KB against 277 KB
   compiled for size. System.Text.Json repeats much of its code for each type, which
   compresses well.
 - Both versions of each program do the same work and print the same results.
@@ -150,6 +150,9 @@ writes them again.
 at a time and hold no more than that. `WriteJsonArrayAsync` and `WriteJsonLinesAsync` send
 elements while they come. Only waiting for bytes is asynchronous, so there is one parser
 for each type, not two.
+
+**Wrong JSON without exceptions.** [`TryFromJson`](docs/usage.md#without-exceptions) says with
+its result whether it worked, and if you like also what is wrong and at which byte.
 
 **The attributes you know.** `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonInclude]`,
 `[JsonRequired]`, `[JsonConstructor]`, `[JsonPropertyOrder]`, `[JsonNumberHandling]`,

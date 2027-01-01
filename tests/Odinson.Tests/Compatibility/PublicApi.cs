@@ -13,8 +13,10 @@ internal static class PublicApi
 
     private static readonly NullabilityInfoContext Nullability = new();
 
+    // Without the types that the compiler makes for extension members. Their names say nothing, and each member is listed as the
+    // static method that it also is.
     public static string[] Describe(Assembly assembly) =>
-        [.. assembly.GetExportedTypes().OrderBy(static type => type.FullName, StringComparer.Ordinal).SelectMany(DescribeType)];
+        [.. assembly.GetExportedTypes().Where(static type => !type.IsSpecialName).OrderBy(static type => type.FullName, StringComparer.Ordinal).SelectMany(DescribeType)];
 
     private static IEnumerable<string> DescribeType(Type type)
     {

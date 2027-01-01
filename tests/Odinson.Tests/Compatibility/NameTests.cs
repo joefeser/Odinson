@@ -11,7 +11,7 @@ public sealed class NameTests
     public void EveryTypeCanBeNamedNextToSystemTextJson()
     {
         string[] names = [.. typeof(JsonReader).Assembly.GetExportedTypes()
-            .Where(static type => type.GetCustomAttribute<EditorBrowsableAttribute>() is null)
+            .Where(static type => type.GetCustomAttribute<EditorBrowsableAttribute>() is null && !type.IsSpecialName)
             .Select(static type => type.IsGenericType ? $"{type.Name.Split('`')[0]}<>" : type.Name)];
         var compiled = Compiled.OnItsOwn($$"""
             using System;

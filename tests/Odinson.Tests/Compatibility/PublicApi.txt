@@ -122,6 +122,27 @@ sealed class Odinson.JsonAttribute : Attribute
   JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
   JsonKnownReferenceHandler ReferenceHandler { get; set; }
   Boolean UseStringEnumConverter { get; set; }
+enum Odinson.JsonError : Enum, IComparable, IConvertible, IFormattable, ISpanFormattable
+  const JsonError ControlCharacterInString = 5
+  const JsonError ConverterFailed = 14
+  const JsonError DataAfterValue = 3
+  const JsonError InvalidDerivedType = 13
+  const JsonError InvalidEscape = 6
+  const JsonError InvalidNumber = 8
+  const JsonError InvalidText = 7
+  const JsonError InvalidValue = 10
+  const JsonError MissingMember = 12
+  const JsonError None = 0
+  const JsonError NumberOutOfRange = 9
+  const JsonError TooDeep = 4
+  const JsonError UnexpectedByte = 2
+  const JsonError UnexpectedEnd = 1
+  const JsonError UnknownMember = 11
+static class Odinson.JsonExtensions
+  static Boolean TryFromJson<T>(ReadOnlySpan<Byte> utf8Json, out T? value) where T : IJson<T>
+  static Boolean TryFromJson<T>(ReadOnlySpan<Byte> utf8Json, out T? value, out JsonError error, out Int32 bytePosition) where T : IJson<T>
+  static Boolean TryFromJson<T>(String json, out T? value) where T : IJson<T>
+  static Boolean TryFromJson<T>(String json, out T? value, out JsonError error, out Int32 position) where T : IJson<T>
 ref struct Odinson.JsonReader
   hidden readonly Boolean CanLocate(JsonException error)
   hidden Void EndConverter(JsonConverterCall call)
