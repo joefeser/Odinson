@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Unicode;
 using Odinson.Documents;
@@ -32,7 +33,7 @@ internal static class TextDecoder
         bool valid = TryDecode(raw, buffer, out int length);
         text = valid ? new string(buffer[..length]) : string.Empty;
         if (rented is not null)
-            SharedBuffer.Return(rented, length);
+            SharedBuffer.Return(rented, raw.Length); // The decoder also writes some after the end.
         return valid;
     }
 
@@ -50,6 +51,14 @@ internal static class TextDecoder
         length = 0;
         while (true)
         {
+            // ARM64 is faster with .NET's own decoder, and WebAssembly smaller.
+            if (Sse2.IsSupported && raw.Length >= WideText.Step)
+            {
+                raw = raw[WideText.Decode(raw, destination[length..], out int ready)..];
+                length += ready;
+            }
+
+            // What is left is short, begins with an escape or is wrong.
             int escape = raw.IndexOf((byte)'\\');
             ReadOnlySpan<byte> plain = escape < 0 ? raw : raw[..escape];
             OperationStatus status = Utf8.ToUtf16(plain, destination[length..], out _, out int written, replaceInvalidSequences: false);

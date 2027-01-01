@@ -275,9 +275,17 @@ public ref struct JsonWriter
         while (!text.IsEmpty && _error == JsonWriteError.None)
         {
             if (CharacterEscaper.IsSafe(text[0]))
+            {
                 Reserve(_output is null ? 1 : text.Length);
+            }
             else
-                text = text[PutEscape(text)..];
+            {
+                // Where the next character is ASCII, as in most European text, there is no row of them.
+                int escaped = text.Length > 1 && text[1] > '~' ? CodeUnitEscapes.Write(text, _buffer[_position..]) : 0;
+                _position += escaped * CodeUnitEscapes.Length;
+                text = text[(escaped == 0 ? PutEscape(text) : escaped)..];
+            }
+
             int copied = SafeText.Copy(text, _buffer[_position..]);
             _position += copied;
             text = text[copied..];

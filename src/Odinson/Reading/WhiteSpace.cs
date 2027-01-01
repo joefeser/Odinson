@@ -1,6 +1,10 @@
+using System;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Odinson.Reading;
 
@@ -17,10 +21,26 @@ internal static class WhiteSpace
     public static int Skip(ReadOnlySpan<byte> json, ref int position)
     {
         int next = position;
-
-        // An indentation of more than one level is worth reading as a word.
-        if (json.Length - next > sizeof(ulong) && json[next] == '\n' && json[next + 4] == ' ')
+        if (Sse2.IsSupported)
+        {
+            if (json.Length - next > Vector128<byte>.Count + 1 && (json[next] == ' ' || json[next] == '\n'))
+            {
+                ref byte start = ref MemoryMarshal.GetReference(json);
+                next += json[next] == '\n' ? 1 + CountSpaces(ref Unsafe.Add(ref start, next + 1)) : 1;
+                byte after = Unsafe.Add(ref start, next);
+                if (after > ' ')
+                {
+                    position = next;
+                    return after;
+                }
+            }
+        }
+        else if (json.Length - next > sizeof(ulong) && json[next] == '\n' && json[next + 4] == ' ')
+        {
+            // An indentation of more than one level is worth reading as a word.
             next += 1 + (BitOperations.TrailingZeroCount(BinaryPrimitives.ReadUInt64LittleEndian(json[(next + 1)..]) ^ EightSpaces) / 8);
+        }
+
         for (; (uint)next < (uint)json.Length; next++)
         {
             byte character = json[next];
@@ -34,4 +54,9 @@ internal static class WhiteSpace
         position = next;
         return -1;
     }
+
+    // How many of 16 bytes are spaces before the first other one.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CountSpaces(ref byte bytes) =>
+        BitOperations.TrailingZeroCount(~Vector128.Equals(Vector128.LoadUnsafe(ref bytes), Vector128.Create((byte)' ')).ExtractMostSignificantBits());
 }

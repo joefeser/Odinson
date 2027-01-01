@@ -58,6 +58,13 @@ jobs:
       - name: Test
         run: dotnet test tests/Odinson.Tests -c Release --no-build
 
+      # The code for older x64 processors, fully optimized from the start, and the code without vector instructions.
+      - name: Test as on older processors
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          DOTNET_EnableAVX2=0 DOTNET_TieredCompilation=0 dotnet test tests/Odinson.Tests -c Release --no-build
+          DOTNET_EnableHWIntrinsic=0 DOTNET_TieredCompilation=0 dotnet test tests/Odinson.Tests -c Release --no-build
+
       # They compare on .NET 11, which SDK 10 can't build for.
       - name: Build the benchmarks
         if: matrix.sdk == '11.0'

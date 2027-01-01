@@ -70,7 +70,8 @@ internal static class CharacterEscaper
         _ => 0,
     };
 
-    private static int WriteCodeUnit(char unit, Span<byte> destination)
+    // \u and four digits.
+    public static int WriteCodeUnit(char unit, Span<byte> destination)
     {
         ReadOnlySpan<byte> digits = "0123456789ABCDEF"u8;
         destination[0] = (byte)'\\';

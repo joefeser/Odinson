@@ -45,6 +45,8 @@ public ref partial struct JsonReader
 
     internal readonly int ErrorPosition => _errorPosition;
 
+    internal readonly int Position => _position;
+
     /// <summary>Whether reading has stopped at an error.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public readonly bool Failed => _error != JsonError.None;
@@ -234,6 +236,35 @@ public ref partial struct JsonReader
     /// <summary>Passes over a value of any kind.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void Skip()
+    {
+        int next = Peek();
+        if (next is '{' or '[')
+        {
+            int end = ValueWalker.FindEnd(_json, _position, MaxDepth - _depth);
+            if (end != ValueWalker.NotFound)
+            {
+                _position = end;
+                return;
+            }
+        }
+        else if (next == '"')
+        {
+            ReadRawString(out _);
+            return;
+        }
+        else if (next > '"')
+        {
+            int length = ValueWalker.MeasureShort(_json, _position);
+            _position += length;
+            if (length != 0)
+                return;
+        }
+
+        SkipByTokens();
+    }
+
+    // Finds the error and its place, or the end of a value that is neither an object nor an array.
+    internal void SkipByTokens()
     {
         // One bit for each level: whether it is an object.
         ulong objects = 0;

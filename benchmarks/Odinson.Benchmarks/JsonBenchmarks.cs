@@ -108,4 +108,16 @@ public class JsonBenchmarks
 
     [Benchmark, BenchmarkCategory("Write departments")]
     public int WriteDepartmentsOdinson() => _operations.WriteDepartmentsOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Read messages")]
+    public MessagePage? ReadMessagesSystemTextJson() => _operations.ReadMessagesSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Read messages")]
+    public MessagePage? ReadMessagesOdinson() => _operations.ReadMessagesOdinson();
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Write messages")]
+    public int WriteMessagesSystemTextJson() => _operations.WriteMessagesSystemTextJson();
+
+    [Benchmark, BenchmarkCategory("Write messages")]
+    public int WriteMessagesOdinson() => _operations.WriteMessagesOdinson();
 }

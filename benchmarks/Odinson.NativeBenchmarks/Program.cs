@@ -75,6 +75,10 @@ internal static class Program
             nameof(Operations.WriteTreeOdinson) => () => operations.WriteTreeOdinson(),
             nameof(Operations.WriteDepartmentsSystemTextJson) => () => operations.WriteDepartmentsSystemTextJson(),
             nameof(Operations.WriteDepartmentsOdinson) => () => operations.WriteDepartmentsOdinson(),
+            nameof(Operations.ReadMessagesSystemTextJson) => () => operations.ReadMessagesSystemTextJson(),
+            nameof(Operations.ReadMessagesOdinson) => () => operations.ReadMessagesOdinson(),
+            nameof(Operations.WriteMessagesSystemTextJson) => () => operations.WriteMessagesSystemTextJson(),
+            nameof(Operations.WriteMessagesOdinson) => () => operations.WriteMessagesOdinson(),
             _ => null,
         };
     }
