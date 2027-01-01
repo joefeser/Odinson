@@ -1,6 +1,6 @@
 <svg role="img" aria-labelledby="chart-title chart-description" xmlns="http://www.w3.org/2000/svg" width="960" height="1222" viewBox="0 0 960 1222">
-  <title id="chart-title">Odinson against System.Text.Json: up to 9.8 times faster, in a fifth of the size</title>
-  <desc id="chart-description">Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 29 ns with Odinson and 289 ns with System.Text.Json; reading an order with eight lines 2.0 and 9.4 microseconds; writing the order 1.2 and 3.0 microseconds; reading a large object 59 and 205 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 868 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 375 and 2,018 KB when compiled for size, uncompressed.</desc>
+  <title id="chart-title">Odinson against System.Text.Json: up to 9.9 times faster, in a fifth of the size</title>
+  <desc id="chart-description">Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 28 ns with Odinson and 282 ns with System.Text.Json; reading an order with eight lines 2.1 and 9.1 microseconds; writing the order 1.2 and 3.2 microseconds; reading a large object 60 and 204 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 868 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 375 and 2,018 KB when compiled for size, uncompressed.</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1026"/><stop offset="1" stop-color="#17224f"/></linearGradient>
     <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#ffc93c"/></linearGradient>
@@ -16,44 +16,44 @@
   </defs>
   <rect width="960" height="1222" rx="22" fill="url(#sky)"/>
   <text x="60" y="44" class="muted" font-size="15">ODINSON  /  AGAINST SYSTEM.TEXT.JSON WITH ITS SOURCE GENERATOR  /  LOWER IS BETTER</text>
-  <text x="60" y="98" fill="#ffc93c" font-size="44" font-weight="820">Up to 9.8× faster</text>
+  <text x="60" y="98" fill="#ffc93c" font-size="44" font-weight="820">Up to 9.9× faster</text>
   <text x="60" y="138" fill="#f8fafc" font-size="28" font-weight="760">in a fifth of the size</text>
   <text x="60" y="190" class="section">TIME, NATIVE AOT</text>
   <text x="60" y="222" class="label">Read a tiny event</text>
   <text x="60" y="251" class="name">Odinson</text>
-  <path d="M210 236h48.8a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-48.8z" fill="url(#bolt)"/>
-  <text x="272.8" y="251.5" class="value">29 ns</text>
+  <path d="M210 236h48.5a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-48.5z" fill="url(#bolt)"/>
+  <text x="272.5" y="251.5" class="value">28 ns</text>
   <text x="60" y="277" class="name">System.Text.Json</text>
   <path d="M210 262h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="277.5" class="value">289 ns</text>
-  <text x="900" y="258" class="gain">9.8×</text>
+  <text x="740.0" y="277.5" class="value">282 ns</text>
+  <text x="900" y="258" class="gain">9.9×</text>
   <text x="900" y="278" class="name" text-anchor="end">faster</text>
   <text x="60" y="314" class="label">Read an order with eight lines</text>
   <text x="60" y="343" class="name">Odinson</text>
-  <path d="M210 328h107.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-107.9z" fill="url(#bolt)"/>
-  <text x="331.9" y="343.5" class="value">2.0 µs</text>
+  <path d="M210 328h116.4a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-116.4z" fill="url(#bolt)"/>
+  <text x="340.4" y="343.5" class="value">2.1 µs</text>
   <text x="60" y="369" class="name">System.Text.Json</text>
   <path d="M210 354h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="369.5" class="value">9.4 µs</text>
-  <text x="900" y="350" class="gain">4.6×</text>
+  <text x="740.0" y="369.5" class="value">9.1 µs</text>
+  <text x="900" y="350" class="gain">4.3×</text>
   <text x="900" y="370" class="name" text-anchor="end">faster</text>
   <text x="60" y="406" class="label">Write the order</text>
   <text x="60" y="435" class="name">Odinson</text>
-  <path d="M210 420h208.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-208.2z" fill="url(#bolt)"/>
-  <text x="432.2" y="435.5" class="value">1.2 µs</text>
+  <path d="M210 420h201.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-201.3z" fill="url(#bolt)"/>
+  <text x="425.3" y="435.5" class="value">1.2 µs</text>
   <text x="60" y="461" class="name">System.Text.Json</text>
   <path d="M210 446h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="461.5" class="value">3.0 µs</text>
+  <text x="740.0" y="461.5" class="value">3.2 µs</text>
   <text x="900" y="442" class="gain">2.5×</text>
   <text x="900" y="462" class="name" text-anchor="end">faster</text>
   <text x="60" y="498" class="label">Read a large object, 79 properties in 31 KB</text>
   <text x="60" y="527" class="name">Odinson</text>
-  <path d="M210 512h144.5a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-144.5z" fill="url(#bolt)"/>
-  <text x="368.5" y="527.5" class="value">59 µs</text>
+  <path d="M210 512h148.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-148.7z" fill="url(#bolt)"/>
+  <text x="372.7" y="527.5" class="value">60 µs</text>
   <text x="60" y="553" class="name">System.Text.Json</text>
   <path d="M210 538h516.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-516.0z" fill="#7488c9"/>
-  <text x="740.0" y="553.5" class="value">205 µs</text>
-  <text x="900" y="534" class="gain">3.5×</text>
+  <text x="740.0" y="553.5" class="value">204 µs</text>
+  <text x="900" y="534" class="gain">3.4×</text>
   <text x="900" y="554" class="name" text-anchor="end">faster</text>
   <text x="60" y="604" class="section">MEMORY ALLOCATED, NATIVE AOT</text>
   <text x="60" y="636" class="label">Read a tiny event</text>
