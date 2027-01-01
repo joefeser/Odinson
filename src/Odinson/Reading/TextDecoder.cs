@@ -50,6 +50,10 @@ internal static class TextDecoder
         length = 0;
         while (true)
         {
+            raw = raw[WideText.Decode(raw, destination[length..], out int ready)..];
+            length += ready;
+
+            // What is left is short, begins with an escape or is wrong.
             int escape = raw.IndexOf((byte)'\\');
             ReadOnlySpan<byte> plain = escape < 0 ? raw : raw[..escape];
             OperationStatus status = Utf8.ToUtf16(plain, destination[length..], out _, out int written, replaceInvalidSequences: false);
