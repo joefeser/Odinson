@@ -26,17 +26,15 @@ internal class PooledOutput(int size = PooledOutput.InitialSize) : IBufferWriter
     // that did not fit may stand after what was written.
     public void Reset()
     {
-        if (_buffer.Length > LargestKept)
-        {
-            SharedBuffer.Return(_buffer, _buffer.Length);
-            _buffer = ArrayPool<byte>.Shared.Rent(InitialSize);
-        }
-        else
-        {
-            _buffer.AsSpan().Clear();
-        }
-
+        _buffer.AsSpan().Clear();
         _length = 0;
+        if (_buffer.Length <= LargestKept)
+            return;
+
+        // If there is no memory for the new one, the old one stays and goes back once, in Dispose.
+        byte[] smaller = ArrayPool<byte>.Shared.Rent(InitialSize);
+        SharedBuffer.Return(_buffer, used: 0);
+        _buffer = smaller;
     }
 
     public void Advance(int count)

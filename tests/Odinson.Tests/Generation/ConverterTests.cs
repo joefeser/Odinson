@@ -274,7 +274,11 @@ public enum FaultyWrite
 [JsonConverter(typeof(WriterCallsConverter))]
 public readonly record struct WriterCalls(int Number, int Length)
 {
-    public const int Kinds = 6;
+    public const int Kinds = 9;
+
+    public static readonly ConvertedRecord Typed = new(1, new Money(3, "C"));
+    public static readonly JsonAny Text = JsonAny.FromJson("\"t\"");
+    public static readonly JsonAny Members = JsonAny.FromJson("""{"a":{"b":1,"c":[1,2]},"d":null}""");
 
     public IEnumerable<int> Calls()
     {
@@ -298,7 +302,10 @@ public readonly record struct WriterCalls(int Number, int Length)
                     case 2: writer.WriteStartArray(); break;
                     case 3: writer.WriteEndArray(); break;
                     case 4: writer.WritePropertyName("a"); break;
-                    default: writer.WriteNumberValue(1); break;
+                    case 5: writer.WriteNumberValue(1); break;
+                    case 6: writer.WriteRawValue(Typed.ToJson()); break;
+                    case 7: writer.WriteRawValue(Text.ToJson()); break;
+                    default: writer.WriteRawValue(Members.ToJson()); break;
                 }
             }
         }
@@ -327,7 +334,10 @@ public static class WriterCallsConverter
                 case 2: writer.WriteStartArray(); break;
                 case 3: writer.WriteEndArray(); break;
                 case 4: writer.WritePropertyName("a"); break;
-                default: writer.WriteNumber(1); break;
+                case 5: writer.WriteNumber(1); break;
+                case 6: WriterCalls.Typed.WriteJson(ref writer); break;
+                case 7: WriterCalls.Text.WriteJson(ref writer); break;
+                default: WriterCalls.Members.WriteJson(ref writer); break;
             }
         }
     }
