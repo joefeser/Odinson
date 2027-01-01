@@ -103,27 +103,37 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
     }
 
     // Members that no one wants often come in a row. The reader goes past all of them, from a value or from a value's end.
+    // The loop has one entrance, and the reader keeps the name. WebAssembly has no free jumps and no addresses of locals, so a
+    // second entrance or an out parameter would take much code there.
     private void EmitJumps(MemberModel[] members)
     {
         ulong filter = members.Aggregate(0UL, static (all, member) => NameFilter.Add(all, System.Text.Encoding.UTF8.GetBytes(member.JsonName)));
         code.Open("if (reader.StartObject())");
-        EmitFirst(members[0]);
-        code.Line("global::System.ReadOnlySpan<byte> name = reader.ReadName();");
-        code.Line("Find:");
+        code.Line($"bool isFirst = reader.TryReadName({Literals.Utf8(Literals.Quote(members[0].JsonName))});");
+        code.Line("if (!isFirst)");
+        code.Line("    reader.ReadName();");
+        code.Line();
+        code.Open("while (true)");
+        code.Open("if (isFirst)");
+        code.Line("isFirst = false;");
+        code.Line($"goto {_variables.Label(members[0])};");
+        code.Close();
+        code.Line();
+        code.Line("global::System.ReadOnlySpan<byte> name = reader.Name;");
         EmitSwitch(members);
         code.Line();
-        code.Line($"if (reader.SkipToName(0x{filter:X}, out name))");
-        code.Line("    goto Find;");
-        code.Line("goto End;");
+        code.Line($"if (reader.SkipToName(0x{filter:X}))");
+        code.Line("    continue;");
+        code.Line("break;");
         EmitMembers(members, "goto Next;");
         code.Line();
         if (members.Length > 1)
             code.Line("Next:");
-        code.Line($"if (reader.NextName(0x{filter:X}, out name))");
-        code.Line("    goto Find;");
+        code.Line($"if (!reader.NextName(0x{filter:X}))");
+        code.Line("    break;");
+        code.Close();
         code.Close();
         code.Line();
-        code.Line("End:");
     }
 
     private bool SkipsToNames(MemberModel[] members) => members.Length > 0 && !type.IsListed && !type.RejectsUnknownMembers && type.ExtraMembers is null;

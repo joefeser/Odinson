@@ -50,56 +50,64 @@ public static Order ReadJson(ref JsonReader reader)
     decimal valueTotal = default!;
     if (reader.StartObject())
     {
-        if (reader.TryReadName("\"Id\":"u8))
-            goto ReadId;
+        bool isFirst = reader.TryReadName("\"Id\":"u8);
+        if (!isFirst)
+            reader.ReadName();
 
-        ReadOnlySpan<byte> name = reader.ReadName();
-        Find:
-        switch (name.Length)
+        while (true)
         {
-            case 2:
-                if (SequenceEqual(name, "Id"u8))
-                    goto ReadId;
+            if (isFirst)
+            {
+                isFirst = false;
+                goto ReadId;
+            }
+
+            ReadOnlySpan<byte> name = reader.Name;
+            switch (name.Length)
+            {
+                case 2:
+                    if (SequenceEqual(name, "Id"u8))
+                        goto ReadId;
+                    break;
+                case 5:
+                    if (SequenceEqual(name, "Total"u8))
+                        goto ReadTotal;
+                    break;
+                case 8:
+                    if (SequenceEqual(name, "Customer"u8))
+                        goto ReadCustomer;
+                    break;
+            }
+
+            if (reader.SkipToName(0x20080800000000))
+                continue;
+            break;
+
+            ReadId:
+            {
+                valueId = (int)reader.ReadSigned(int.MaxValue);
+            }
+            if (!reader.TryReadName(",\"Customer\":"u8))
+                goto Next;
+
+            ReadCustomer:
+            {
+                valueCustomer = reader.ReadStringOrNull();
+            }
+            if (!reader.TryReadName(",\"Total\":"u8))
+                goto Next;
+
+            ReadTotal:
+            {
+                valueTotal = reader.ReadDecimal();
+            }
+
+            Next:
+            if (!reader.NextName(0x20080800000000))
                 break;
-            case 5:
-                if (SequenceEqual(name, "Total"u8))
-                    goto ReadTotal;
-                break;
-            case 8:
-                if (SequenceEqual(name, "Customer"u8))
-                    goto ReadCustomer;
-                break;
         }
-
-        if (reader.SkipToName(0x20080800000000, out name))
-            goto Find;
-        goto End;
-
-        ReadId:
-        {
-            valueId = (int)reader.ReadSigned(int.MaxValue);
-        }
-        if (!reader.TryReadName(",\"Customer\":"u8))
-            goto Next;
-
-        ReadCustomer:
-        {
-            valueCustomer = reader.ReadStringOrNull();
-        }
-        if (!reader.TryReadName(",\"Total\":"u8))
-            goto Next;
-
-        ReadTotal:
-        {
-            valueTotal = reader.ReadDecimal();
-        }
-
-        Next:
-        if (reader.NextName(0x20080800000000, out name))
-            goto Find;
     }
 
-    End:
     if (reader.Failed)
         return default!;
     var result = new Order(valueId, valueCustomer, valueTotal);
