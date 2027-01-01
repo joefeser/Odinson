@@ -968,7 +968,9 @@ InvalidNumber at byte 22
 - The document `null` is a class with the value null, so the result is true. For a struct it
   is an error.
 - `bytePosition` counts from the first byte of the document. It isn't the column of a line.
-- There is a shorter one without the last two arguments.
+- It takes a `string` too. The last argument is then the index of a character in it.
+- There are shorter ones without the last two arguments.
+- Streams, pipes, sequences and arrays of values have only the methods that throw.
 - An exception of [your own converter](#your-own-formats) is `ConverterFailed` if it is a
   `JsonException`. Any other one reaches you, as it is a mistake in the program.
 - It is an extension member, so the file needs `using Odinson;`, and the call needs C# 14, which

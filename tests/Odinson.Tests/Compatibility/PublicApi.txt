@@ -141,6 +141,8 @@ enum Odinson.JsonError : Enum, IComparable, IConvertible, IFormattable, ISpanFor
 static class Odinson.JsonExtensions
   static Boolean TryFromJson<T>(ReadOnlySpan<Byte> utf8Json, out T? value) where T : IJson<T>
   static Boolean TryFromJson<T>(ReadOnlySpan<Byte> utf8Json, out T? value, out JsonError error, out Int32 bytePosition) where T : IJson<T>
+  static Boolean TryFromJson<T>(String json, out T? value) where T : IJson<T>
+  static Boolean TryFromJson<T>(String json, out T? value, out JsonError error, out Int32 position) where T : IJson<T>
 ref struct Odinson.JsonReader
   hidden readonly Boolean CanLocate(JsonException error)
   hidden Void EndConverter(JsonConverterCall call)

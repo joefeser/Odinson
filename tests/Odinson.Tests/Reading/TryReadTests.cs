@@ -82,6 +82,45 @@ public partial class TryReadTests
         Assert.Equal((0, 0), (point.X, point.Y));
     }
 
+    // Characters of one, two, three and four bytes before the error. The last one takes two places in a string.
+    [Theory]
+    [InlineData("{\"Text\":\"aé€😀\",\"Number\":x}", JsonError.InvalidNumber, 25)]
+    [InlineData("{\"Text\":\"😀😀\\x\"}", JsonError.InvalidEscape, 13)]
+    [InlineData("{\"é€😀\":1} x", JsonError.DataAfterValue, 11)]
+    [InlineData("", JsonError.UnexpectedEnd, 0)]
+    public void AnErrorInTextIsAtItsCharacter(string json, JsonError expected, int expectedPosition)
+    {
+        Assert.False(Everything.TryFromJson(json, out Everything? value, out JsonError error, out int position));
+        Assert.Equal((null, expected, expectedPosition), (value, error, position));
+        Assert.False(Everything.TryFromJson(json, out value));
+        Assert.Null(value);
+        Assert.ThrowsAny<JsonException>(() => Everything.FromJson(json));
+    }
+
+    // Not as data of a theory: an attribute can't hold such text.
+    [Fact]
+    public void HalfOfASurrogatePairInTextIsAnErrorWhereverItStands()
+    {
+        foreach ((string json, int expected) in ((string, int)[])[("{\"Text\":\"é\uD800\"}", 10), ("{\"Text\":\"é\uDE00\uD83D\"}", 10), ("{\"Number\":1}\uD83D", 12), ("\uDE00", 0)])
+        {
+            Assert.False(Everything.TryFromJson(json, out Everything? value, out JsonError error, out int position));
+            Assert.Equal((null, JsonError.InvalidText, expected), (value, error, position));
+            Assert.ThrowsAny<JsonException>(() => Everything.FromJson(json));
+        }
+    }
+
+    [Fact]
+    public void TextIsReadWithoutAnError()
+    {
+        Assert.True(Line.TryFromJson("""{"Sku":"é😀","Quantity":2}""", out Line? line, out JsonError error, out int position));
+        Assert.Equal((new Line("é😀", 2), JsonError.None, 0), (line, error, position));
+        Assert.True(Line.TryFromJson("null", out line));
+        Assert.Null(line);
+    }
+
+    [Fact]
+    public void NoTextIsAFaultOfTheProgram() => Assert.Throws<ArgumentNullException>("json", static () => Line.TryFromJson((string)null!, out _));
+
     // It is a fault of the program, not of the document.
     [Fact]
     public void AnotherExceptionOfAConverterPasses() =>
@@ -171,6 +210,7 @@ public partial class TryReadTests
 
         Assert.True(isRead == exception is null, $"{shown}: {error} but {exception?.Message ?? "no exception"}");
         Assert.Equal((shown, isRead), (shown, error == JsonError.None));
+        AssertSameText(json, value, error, position);
         if (exception is null)
         {
             Assert.Equal((shown, Text(expected), 0), (shown, Text(value), position));
@@ -180,6 +220,19 @@ public partial class TryReadTests
         ReadOnlySpan<byte> before = json[..position];
         Assert.Equal((shown, exception.LineNumber, exception.BytePositionInLine), (shown, before.Count((byte)'\n'), position - before.LastIndexOf((byte)'\n') - 1));
         Assert.True(EqualityComparer<T>.Default.Equals(default, value), shown);
+    }
+
+    // The same document as text, if it is UTF-8.
+    private static void AssertSameText<T>(ReadOnlySpan<byte> json, T? expected, JsonError expectedError, int expectedPosition)
+        where T : IJson<T>
+    {
+        if (!System.Text.Unicode.Utf8.IsValid(json))
+            return;
+        string text = Encoding.UTF8.GetString(json);
+        bool isRead = JsonExtensions.TryFromJson(text, out T? value, out JsonError error, out int position);
+        Assert.Equal((text, expectedError == JsonError.None, expectedError), (text, isRead, error));
+        Assert.Equal((text, Encoding.UTF8.GetCharCount(json[..expectedPosition]), isRead ? Text(expected) : null), (text, position, isRead ? Text(value) : null));
+        Assert.Equal((text, isRead), (text, Record.Exception(() => JsonSource.Read<T>(text)) is null));
     }
 
     // Of a JsonAny that holds invalid text, what the exception says.

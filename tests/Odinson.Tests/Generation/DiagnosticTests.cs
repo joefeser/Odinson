@@ -172,7 +172,8 @@ public sealed class DiagnosticTests
             byte[] json = "{\"B\":1}"u8.ToArray();
             A? a = A.FromJson(json);
             bool isRead = JsonExtensions.TryFromJson(json, out A? same);
-            return isRead && a!.ToJson() == same!.ToJson() ? 0 : 1;
+            bool isTextRead = JsonExtensions.TryFromJson("{\"B\":1}", out A? third, out JsonError _, out int _);
+            return isRead && isTextRead && a!.ToJson() == same!.ToJson() && a.ToJson() == third!.ToJson() ? 0 : 1;
             [Json] public partial class A { public int B { get; set; } }
             """;
         var compiled = new Compiled(Source, LanguageVersion.CSharp13);

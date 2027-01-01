@@ -49,6 +49,8 @@ is an error.
 | `Order? FromJson(Stream utf8Json)` | A stream, to its end |
 | `bool TryFromJson(ReadOnlySpan<byte> utf8Json, out Order? value)` | UTF-8 bytes. `false` if the JSON is wrong, in place of an exception |
 | `bool TryFromJson(ReadOnlySpan<byte> utf8Json, out Order? value, out JsonError error, out int bytePosition)` | The same, and says [what is wrong](#jsonerror) and where |
+| `bool TryFromJson(string json, out Order? value)` | Text. `false` if the JSON is wrong |
+| `bool TryFromJson(string json, out Order? value, out JsonError error, out int position)` | The same. The position is an index into the text |
 | `Order?[]? FromJsonArray(ReadOnlySpan<byte> utf8Json)` | An array of values |
 | `ValueTask<Order?> FromJsonAsync(Stream utf8Json, CancellationToken cancellationToken = default)` | A stream, to its end |
 | `ValueTask<Order?> FromJsonAsync(PipeReader utf8Json, CancellationToken cancellationToken = default)` | A pipe, to its end |

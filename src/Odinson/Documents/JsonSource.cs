@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.ComponentModel;
 using System.IO.Pipelines;
+using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
 
@@ -82,6 +83,33 @@ public static class JsonSource
             if (Utf8.FromUtf16(json, buffer, out _, out length, replaceInvalidSequences: false) != OperationStatus.Done)
                 throw new JsonException("The text contains half of a surrogate pair.");
             return Read<T>(buffer.AsSpan(0, length));
+        }
+        finally
+        {
+            SharedBuffer.Return(buffer, length);
+        }
+    }
+
+    // The same as for bytes. The position is the index of a character.
+    internal static bool TryRead<T>(string json, out T? value, out JsonError error, out int position)
+        where T : IJson<T>
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(checked(json.Length * LongestCharacter));
+        int length = 0;
+        try
+        {
+            if (Utf8.FromUtf16(json, buffer, out position, out length, replaceInvalidSequences: false) != OperationStatus.Done)
+            {
+                value = default;
+                error = JsonError.InvalidText;
+                return false;
+            }
+
+            ReadOnlySpan<byte> utf8Json = buffer.AsSpan(0, length);
+            bool isRead = TryRead(utf8Json, out value, out error, out int bytePosition);
+            position = isRead ? 0 : Encoding.UTF8.GetCharCount(utf8Json[..bytePosition]);
+            return isRead;
         }
         finally
         {
