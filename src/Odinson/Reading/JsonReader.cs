@@ -312,6 +312,8 @@ public ref partial struct JsonReader
     {
         if (ValueWalker.CanFindNames && _isWalkable)
             return Jump(filter);
+        if (MemberRow.IsSupported)
+            return SkipInRow(filter);
 
         // A short value and the name after it are passed in one step.
         do
@@ -328,6 +330,39 @@ public ref partial struct JsonReader
                 return true;
         }
         while (true);
+    }
+
+    // The row passes over what is usual, and the reader over one value or name that is not. Then the row goes on.
+    private bool SkipInRow(ulong filter)
+    {
+        bool isAfterValue = false;
+        while (true)
+        {
+            int position = _position;
+            bool isFound = MemberRow.TryFindName(_json, ref position, ref isAfterValue, filter, out int start, out int length);
+            bool isMoved = position != _position;
+            _position = position;
+            if (isFound)
+            {
+                _name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(_json), start), length);
+                return true;
+            }
+
+            if (!isAfterValue)
+            {
+                Skip();
+                isAfterValue = true;
+            }
+            else if (!isMoved)
+            {
+                if (!NextMember())
+                    return false;
+                ReadName();
+                if (NameFilter.MayHold(filter, _name))
+                    return true;
+                isAfterValue = false;
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
