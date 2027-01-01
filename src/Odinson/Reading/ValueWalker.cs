@@ -25,16 +25,18 @@ internal static class ValueWalker
     private const ulong OddBits = 0xAAAAAAAAAAAAAAAA;
 
     // start is where the object or array begins. The result is the index after its end, or NotFound.
-    public static int FindEnd(ReadOnlySpan<byte> json, int start, int maxLevels) => Walk(json, start, 0, maxLevels, 0);
+    public static int FindEnd(ReadOnlySpan<byte> json, int start, int maxLevels) => Walk(json, start, 0, maxLevels, 0, out _);
 
-    // start is where a member's value is expected. The result is the index after the end of the member's object, NotFound, or the
-    // complement of the index where a name begins that the filter lets pass.
-    public static int FindName(ReadOnlySpan<byte> json, int start, int maxLevels, ulong filter) => Walk(json, start, 1, maxLevels, filter);
+    // start is where a member's value is expected. The result is the index after the end of the member's object, NotFound,
+    // or the complement of the index where a name begins that the filter lets pass, and its length, or -1 where that is not known.
+    public static int FindName(ReadOnlySpan<byte> json, int start, int maxLevels, ulong filter, out int length) =>
+        Walk(json, start, 1, maxLevels, filter, out length);
 
     // levels is 1 inside of an object, whose names the filter is for, and otherwise 0.
     [SkipLocalsInit]
-    private static int Walk(ReadOnlySpan<byte> json, int start, int levels, int maxLevels, ulong filter)
+    private static int Walk(ReadOnlySpan<byte> json, int start, int levels, int maxLevels, ulong filter, out int nameLength)
     {
+        nameLength = -1;
         ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start);
         int length = json.Length - start;
 
@@ -140,7 +142,14 @@ internal static class ValueWalker
             if (escaped != 0 && !AreEscapes(json, start + place, escaped))
                 return NotFound;
             if (name != NotFound)
+            {
+                // The name's end, if it is in this block and nothing before it needs a look.
+                ulong behind = quotes >> name >> 1;
+                if (behind != 0 && ((block.Backslashes | block.Controls) >> name >> 1 & ((behind & (0 - behind)) - 1)) == 0)
+                    nameLength = BitOperations.TrailingZeroCount(behind);
                 return ~(start + place + name);
+            }
+
             if (levels == 0)
                 return start + place + ByteBlock.Length - BitOperations.LeadingZeroCount(inside);
         }

@@ -273,13 +273,14 @@ public ref partial struct JsonReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     public bool SkipToName(ulong filter, out ReadOnlySpan<byte> name)
     {
+        if (ValueWalker.CanFindNames && _isWalkable)
+            return Jump(filter, out name);
+
         // A short value and the name after it are passed in one step.
         do
         {
             if (!TryStep(out name))
             {
-                if (ValueWalker.CanFindNames && _isWalkable)
-                    return Jump(filter, out name);
                 Skip();
                 if (!NextMember())
                     return false;
@@ -289,8 +290,7 @@ public ref partial struct JsonReader
             if (NameFilter.MayHold(filter, name))
                 return true;
         }
-        while (!ValueWalker.CanFindNames || !_isWalkable);
-        return Jump(filter, out name);
+        while (true);
     }
 
     /// <summary>Reads the next member's name and its colon, from a value's end. False at the object's end.</summary>
@@ -338,7 +338,7 @@ public ref partial struct JsonReader
 
     private bool Jump(ulong filter, out ReadOnlySpan<byte> name)
     {
-        int found = ValueWalker.FindName(_json, _position, MaxDepth - _depth + 1, filter);
+        int found = ValueWalker.FindName(_json, _position, MaxDepth - _depth + 1, filter, out int length);
         if (found == ValueWalker.NotFound)
         {
             // What it does not like comes before the next wanted member, so no later jump would get past it either.
@@ -355,7 +355,17 @@ public ref partial struct JsonReader
         }
 
         _position = ~found;
-        name = ReadName();
+        ReadOnlySpan<byte> rest = _json[(_position + 1)..];
+        if ((uint)length < (uint)rest.Length - 1 && rest[length + 1] == ':')
+        {
+            _position += length + 3;
+            name = rest[..length];
+        }
+        else
+        {
+            name = ReadName();
+        }
+
         return true;
     }
 
