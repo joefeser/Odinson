@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reads simdjson's twitter.json with Odinson, System.Text.Json and simdjson, a fast JSON parser for C++
-# (https://github.com/simdjson/simdjson), in turn, the C# ones with the JIT and as Native AOT. All of them have to get the
-# same. Needs a C++ compiler and curl.
+# (https://github.com/simdjson/simdjson), and writes what it read, in turn, the C# ones with the JIT and as Native AOT. All of
+# them have to get the same, also from what they wrote. Needs a C++ compiler and curl.
 # ROUNDS says how often, SIMDJSON where simdjson.h, simdjson.cpp and twitter.json are, if they are there already.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/Odinson.SimdjsonBenchmarks"
@@ -40,11 +40,14 @@ dotnet build "$here" -c Release -o "$work/jit" -p:PublishAot=false -v q -nologo 
 
 for ((round = 0; round < ${ROUNDS:-6}; round++)); do
   "$work/simdjson" checked "$files/twitter.json"
-  for library in Odinson SystemTextJson; do
-    echo "JIT: $(dotnet "$work/jit/Odinson.SimdjsonBenchmarks.dll" "$library" "$files/twitter.json")"
-    echo "Native AOT: $("$work/aot/Odinson.SimdjsonBenchmarks" "$library" "$files/twitter.json")"
-  done
   "$work/simdjson" on-demand "$files/twitter.json"
+  "$work/simdjson" write "$files/twitter.json"
+  for operation in read write; do
+    for library in Odinson SystemTextJson; do
+      echo "JIT: $(dotnet "$work/jit/Odinson.SimdjsonBenchmarks.dll" "$library" "$operation" "$files/twitter.json")"
+      echo "Native AOT: $("$work/aot/Odinson.SimdjsonBenchmarks" "$library" "$operation" "$files/twitter.json")"
+    done
+  done
 done | tee "$work/times"
 
 if [[ "$(sed 's/.*sum //' "$work/times" | sort -u | wc -l)" != 1 ]]; then
