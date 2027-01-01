@@ -11,25 +11,20 @@ dotnet add package Odinson
 
 Odinson needs .NET 10 or later, and C# 13 or later.
 
-**On this page:** [First type](#your-first-type) ·
-[Reading](#reading) · [Writing](#writing) · [Async](#async) ·
-[Long arrays and JSON lines](#long-arrays-and-json-lines) ·
-[Names](#names) · [Leaving members out](#leaving-members-out) ·
-[Constructors, required and init](#constructors-required-and-init) ·
-[Null and missing members](#null-and-missing-members) ·
-[Collections](#collections-and-dictionaries) · [Your own formats](#your-own-formats) ·
-[Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
-[JSON you don't know](#json-you-dont-know) ·
-[Nested types](#nested-types-and-base-classes) ·
-[Generic types and types of other libraries](#generic-types-and-types-of-other-libraries) ·
-[Objects that contain themselves](#objects-that-contain-themselves) · [Derived types](#derived-types) ·
-[Errors](#errors) · [Plug Odinson into a server](#plug-odinson-into-a-server) ·
-[ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
-[Native AOT and trimming](#native-aot-and-trimming)
+| On this page | |
+| --- | --- |
+| **The basics** | [Your first type](#your-first-type)<br>[Reading](#reading)<br>[Writing](#writing)<br>[Async](#async)<br>[Long arrays and JSON lines](#long-arrays-and-json-lines)<br>[Errors](#errors) |
+| **Members** | [Names](#names)<br>[Leaving members out](#leaving-members-out)<br>[Constructors, required and init](#constructors-required-and-init)<br>[Null and missing members](#null-and-missing-members) |
+| **Values** | [Collections and dictionaries](#collections-and-dictionaries)<br>[Your own formats](#your-own-formats)<br>[Enums by name](#enums-by-name)<br>[Numbers in strings](#numbers-in-strings)<br>[JSON you don't know](#json-you-dont-know) |
+| **Types** | [Nested types and base classes](#nested-types-and-base-classes)<br>[Generic types and types of other libraries](#generic-types-and-types-of-other-libraries)<br>[Objects that contain themselves](#objects-that-contain-themselves)<br>[Derived types](#derived-types) |
+| **Your app** | [Plug Odinson into a server](#plug-odinson-into-a-server)<br>[ASP.NET Core](#aspnet-core)<br>[HttpClient](#httpclient)<br>[Native AOT and trimming](#native-aot-and-trimming) |
 
-**Other pages:** [API and compiler messages](reference.md) ·
-[Moving from System.Text.Json](from-system-text-json.md) ·
-[Projects to run](../samples) · [Design](design.md)
+Other pages:
+
+- [Moving from System.Text.Json](from-system-text-json.md)
+- [API and compiler messages](reference.md)
+- [Samples](../samples), projects to run
+- [The design](design.md)
 
 ## Your first type
 
