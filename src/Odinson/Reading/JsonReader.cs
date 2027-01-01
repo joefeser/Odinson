@@ -351,7 +351,11 @@ public ref partial struct JsonReader
             if (!isAfterValue)
             {
                 Skip();
-                isAfterValue = true;
+
+                // Often the member after an object is a wanted one, and for a single name the row takes longer to start.
+                isAfterValue = !TryReadNextName(_position);
+                if (!isAfterValue && NameFilter.MayHold(filter, _name))
+                    return true;
             }
             else if (!isMoved)
             {
