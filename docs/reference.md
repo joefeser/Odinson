@@ -9,6 +9,7 @@
 | `[Json]` | On a `partial` class, record, struct or record struct: adds the methods below |
 | `[assembly: Json(typeof(Page<Order>))]` | Adds them to a type that can't have `[Json]`. See [Generic types and types of other libraries](usage.md#generic-types-and-types-of-other-libraries). It takes the same settings |
 | `[Json(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]` | Changes the names of all members. Also `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, `KebabCaseUpper` |
+| `[Json(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]` | Leaves out null members of this type. Also `WhenWritingDefault`. See [For all members of a type](usage.md#for-all-members-of-a-type) |
 | `[Json(UseStringEnumConverter = true)]` | Writes the enums in its members by name. See [Enums by name](usage.md#enums-by-name) |
 | `[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]` | Writes null for an object inside itself. See [Objects that contain themselves](usage.md#objects-that-contain-themselves) |
 
@@ -23,6 +24,7 @@ Attributes of `System.Text.Json.Serialization` that work:
 | `[JsonPropertyName("name")]` | Property, field | Its name in JSON |
 | `[JsonPropertyOrder(1)]` | Property, field | Written in ascending order. Without it, 0 |
 | `[JsonIgnore]`, with or without `Condition` | Property, field | Left out always, or on a condition |
+| `[JsonIgnore(Condition = ...)]` | Type, from .NET 11 on | The condition for its members that have none of their own |
 | `[JsonInclude]` | Property, field | Takes part although it isn't public, or although it is a field |
 | `[JsonRequired]` | Property, field | An error if the document lacks it, like C#'s `required` |
 | `[JsonConstructor]` | Constructor | The one to call |
@@ -62,6 +64,9 @@ A stream may begin with a byte order mark. No method closes the stream or comple
 
 `TryFromJson` is an extension member. It needs `using Odinson;` and C# 14. With C# 13, call
 `JsonExtensions.TryFromJson`, which takes the same arguments.
+
+[Generic code](usage.md#plug-odinson-into-a-server) calls `JsonExtensions.FromJson<T>(json)` for
+every `T` with `where T : IJson<T>`. `FromJsonAsync` and the methods to write are there too.
 
 ## JsonError
 
@@ -182,3 +187,5 @@ The other public methods of both types are for the generated code.
 | ODIN018 | `[Json]` is twice on a type, names another type there, or names none on an assembly | `[Json]` marks the type it is on. `[assembly: Json(typeof(Page<Order>))]` lists one |
 | ODIN019 | The project lists a type, and its C# is older than 14 | Set `<LangVersion>` to 14 or later, or remove it: .NET 10 projects have C# 14 |
 | ODIN020 | A warning: a listed type has a method of its own with the name of one of Odinson's, and C# calls that one | Call Odinson's in a type with `[Json]` that has the listed one as a member |
+| ODIN021 | A condition of `Always` for all members of a type | Use another condition, or remove `[Json]` from the type |
+| ODIN022 | A warning: `WhenWriting` or `WhenReading` is the `DefaultIgnoreCondition`, where System.Text.Json gives it no effect | From .NET 11 on, put `[JsonIgnore(Condition = ...)]` on the type. Before, on the members |

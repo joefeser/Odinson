@@ -134,7 +134,9 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             Report(Diagnostics.UnsupportedReferenceHandler, type, type.Name);
         var members = new List<(int Order, MemberModel Member)>();
         var unread = new List<string>();
-        var extra = new ExtraMemberReader(attributes);
+        int condition = JsonIgnoreConditions.OfType(attributes, settings);
+        CheckCondition(type, attributes, settings);
+        var extra = new ExtraMemberReader(attributes, condition);
         var bound = new HashSet<IParameterSymbol>(SymbolEqualityComparer.Default);
         foreach (FoundMember found in new MemberFinder(compilation, type, User(type)).Find())
         {
@@ -149,7 +151,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
                 continue;
             }
 
-            MemberModel? member = CreateMember(type, attributes, found, parameter, settings);
+            MemberModel? member = CreateMember(type, attributes, found, parameter, settings, condition);
             if (member is not null)
                 members.Add((found.Attributes.Argument<int>("JsonPropertyOrder"), member));
             if (member is null or { Read: ReadMode.None })
@@ -206,13 +208,13 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
     private static string NameOf(FoundMember found, JsonSettings settings) =>
         found.Attributes.Argument<string>("JsonPropertyName") ?? NamingPolicy.Apply(settings.PropertyNamingPolicy, found.Symbol.Name);
 
-    private MemberModel? CreateMember(INamedTypeSymbol type, JsonAttributes typeAttributes, FoundMember found, IParameterSymbol? parameter, JsonSettings settings)
+    private MemberModel? CreateMember(INamedTypeSymbol type, JsonAttributes typeAttributes, FoundMember found, IParameterSymbol? parameter, JsonSettings settings, int ofType)
     {
         string shown = $"{type.Name}.{found.Symbol.Name}";
         CheckAttributes(found.Symbol, found.Attributes);
         if (found.Attributes.Has("JsonInclude") && ((!found.CanRead && !found.CanWrite) || (entry is not null && found.IsPartlyHidden)))
             Report(Diagnostics.NotAccessible, found.Symbol, shown);
-        int condition = JsonIgnoreConditions.Of(found.Attributes);
+        int condition = JsonIgnoreConditions.Of(found.Attributes, ofType);
         if (found.IsRequired && condition is (JsonIgnoreConditions.Always or JsonIgnoreConditions.WhenReading))
             Report(Diagnostics.RequiredIsIgnored, found.Symbol, shown);
         if (condition == JsonIgnoreConditions.Always)
@@ -228,7 +230,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             return null;
         }
 
-        if (JsonIgnoreConditions.IsWritten(found.Attributes))
+        if (JsonIgnoreConditions.IsWritten(found.Attributes, ofType))
             _contained.UnionWith(classifier.JsonTypes);
         if (NumberHandling.Apply(classified, found.Attributes, typeAttributes) is not { } value)
         {
@@ -236,11 +238,12 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             return null;
         }
 
-        if (condition == JsonIgnoreConditions.WhenWritingNull && !value.CanBeNull)
+        if (condition == JsonIgnoreConditions.WhenWritingNull && !value.CanBeNull && found.Attributes.Has("JsonIgnore"))
             Report(Diagnostics.UnsupportedAttribute, found.Symbol, shown, "JsonIgnore(Condition = WhenWritingNull) for a value that is never null");
 
-        ReadMode read = condition == JsonIgnoreConditions.WhenReading ? ReadMode.None
-            : parameter is not null ? ReadMode.Constructor
+        // The constructor needs its values in any case.
+        ReadMode read = parameter is not null ? ReadMode.Constructor
+            : condition == JsonIgnoreConditions.WhenReading ? ReadMode.None
             : !found.CanRead ? ReadMode.None
             : found.IsRequired ? ReadMode.Initializer
             : ReadMode.Assignment;
@@ -257,6 +260,14 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             InitSetter = read == ReadMode.Assignment && found.IsInitOnly ? InitSetterReader.Read((IPropertySymbol)found.Symbol) : null,
             ParameterIndex = parameter?.Ordinal ?? -1,
         };
+    }
+
+    private void CheckCondition(INamedTypeSymbol type, JsonAttributes attributes, JsonSettings settings)
+    {
+        if (JsonIgnoreConditions.Of(attributes) == JsonIgnoreConditions.Always || settings.DefaultIgnoreCondition == JsonIgnoreConditions.Always)
+            Report(Diagnostics.IgnoresAll, type, NameOf(type));
+        if (settings.DefaultIgnoreCondition is JsonIgnoreConditions.WhenWriting or JsonIgnoreConditions.WhenReading)
+            Report(Diagnostics.IdleCondition, type, NameOf(type));
     }
 
     private void CheckAttributes(ISymbol symbol, JsonAttributes attributes)

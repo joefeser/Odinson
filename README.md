@@ -332,6 +332,10 @@ for each type, not two.
 **Wrong JSON without exceptions.** [`TryFromJson`](docs/usage.md#without-exceptions) says with
 its result whether it worked, and if you like also what is wrong and at which byte.
 
+**Your server's own serializer.** [One small generic class](docs/usage.md#plug-odinson-into-a-server)
+puts Odinson behind any interface for serializers, and there are
+[samples](samples) for ASP.NET Core with handlers and controllers that take your types.
+
 **The attributes you know.** `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonInclude]`,
 `[JsonRequired]`, `[JsonConstructor]`, `[JsonPropertyOrder]`, `[JsonNumberHandling]`,
 `[JsonUnmappedMemberHandling]` and [the others](docs/reference.md#the-attribute) from

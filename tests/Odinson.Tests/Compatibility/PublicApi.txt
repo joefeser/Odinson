@@ -144,6 +144,7 @@ readonly struct Odinson.JsonAny : IEquatable<JsonAny>, IJson<JsonAny>
 sealed class Odinson.JsonAttribute : Attribute
   new()
   new(Type type)
+  JsonIgnoreCondition DefaultIgnoreCondition { get; set; }
   JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
   JsonKnownReferenceHandler ReferenceHandler { get; set; }
   Type? Type { get; }
@@ -165,10 +166,23 @@ enum Odinson.JsonError : Enum, IComparable, IConvertible, IFormattable, ISpanFor
   const JsonError UnexpectedEnd = 1
   const JsonError UnknownMember = 11
 static class Odinson.JsonExtensions
+  static T? FromJson<T>(in ReadOnlySequence<Byte> utf8Json) where T : IJson<T>
+  static T? FromJson<T>(Stream utf8Json) where T : IJson<T>
+  static T? FromJson<T>(ReadOnlySpan<Byte> utf8Json) where T : IJson<T>
+  static T? FromJson<T>(String json) where T : IJson<T>
+  static ValueTask<T?> FromJsonAsync<T>(PipeReader utf8Json, CancellationToken cancellationToken = default) where T : IJson<T>
+  static ValueTask<T?> FromJsonAsync<T>(Stream utf8Json, CancellationToken cancellationToken = default) where T : IJson<T>
+  static String ToJson<T>(T value) where T : IJson<T>
+  static Byte[] ToJsonUtf8Bytes<T>(T value) where T : IJson<T>
   static Boolean TryFromJson<T>(ReadOnlySpan<Byte> utf8Json, out T? value) where T : IJson<T>
   static Boolean TryFromJson<T>(ReadOnlySpan<Byte> utf8Json, out T? value, out JsonError error, out Int32 bytePosition) where T : IJson<T>
   static Boolean TryFromJson<T>(String json, out T? value) where T : IJson<T>
   static Boolean TryFromJson<T>(String json, out T? value, out JsonError error, out Int32 position) where T : IJson<T>
+  static Boolean TryWriteJson<T>(T value, Span<Byte> destination, out Int32 bytesWritten) where T : IJson<T>
+  static Void WriteJson<T>(T value, IBufferWriter<Byte> output) where T : IJson<T>
+  static Void WriteJson<T>(T value, Stream output) where T : IJson<T>
+  static ValueTask WriteJsonAsync<T>(T value, PipeWriter output, CancellationToken cancellationToken = default) where T : IJson<T>
+  static ValueTask WriteJsonAsync<T>(T value, Stream output, CancellationToken cancellationToken = default) where T : IJson<T>
 ref struct Odinson.JsonReader
   hidden readonly Boolean CanLocate(JsonException error)
   hidden Void EndConverter(JsonConverterCall call)

@@ -44,15 +44,18 @@ internal sealed class CycleReader(Compilation compilation, int handler, Cancella
         ISymbol user = isMarked ? type : compilation.Assembly;
         if (isMarked)
             list = TypeList.Of(type.ContainingAssembly);
-        var classifier = new ValueClassifier(new ConverterReader(compilation, user), list, new JsonSettings(type, list).UseStringEnumConverter);
-        foreach (FoundMember member in new MemberFinder(compilation, type, user).Find().Where(static member => JsonIgnoreConditions.IsWritten(member.Attributes)))
+        var attributes = new JsonAttributes(type);
+        var settings = new JsonSettings(type, list);
+        int condition = JsonIgnoreConditions.OfType(attributes, settings);
+        var classifier = new ValueClassifier(new ConverterReader(compilation, user), list, settings.UseStringEnumConverter);
+        foreach (FoundMember member in new MemberFinder(compilation, type, user).Find().Where(member => JsonIgnoreConditions.IsWritten(member.Attributes, condition)))
         {
             // A converter can write anything.
             if (HasConverter(classifier.Classify(member.Type, member.Attributes)))
                 return true;
         }
 
-        var derived = new DerivedTypesReader(type, new JsonAttributes(type));
+        var derived = new DerivedTypesReader(type, attributes);
         derived.Read();
         return classifier.JsonTypes.Concat(derived.JsonTypes.Where(listed => !SymbolEqualityComparer.Default.Equals(listed, type))).Any(contained => CanHoldCycle(contained, list));
     }

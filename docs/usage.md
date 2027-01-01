@@ -23,7 +23,8 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Nested types](#nested-types-and-base-classes) ·
 [Generic types and types of other libraries](#generic-types-and-types-of-other-libraries) ·
 [Objects that contain themselves](#objects-that-contain-themselves) · [Derived types](#derived-types) ·
-[Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
+[Errors](#errors) · [Plug Odinson into a server](#plug-odinson-into-a-server) ·
+[ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
 
 **Other pages:** [API and compiler messages](reference.md) ·
@@ -325,6 +326,42 @@ secret
 
 The conditions are `Always`, `WhenWriting`, `WhenReading`, `WhenWritingNull`,
 `WhenWritingDefault` and `Never`.
+
+### For all members of a type
+
+`DefaultIgnoreCondition` leaves out every member that is null, without an attribute on each:
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+Console.WriteLine(new Contact { Name = "Ada" }.ToJson());
+
+[Json(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+public partial class Contact
+{
+    public string? Name { get; set; }
+    public string? Phone { get; set; }
+    public int Calls { get; set; }
+
+    // Its own condition comes first.
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public string? Email { get; set; }
+}
+```
+
+```text
+{"Name":"Ada","Calls":0,"Email":null}
+```
+
+- `WhenWritingDefault` leaves out numbers that are 0 and `false` too.
+- It is for the members of this type, inherited ones included. In System.Text.Json, the option
+  of the same name covers every type at once. Here each type says it for itself, and a type
+  that derives from this one does too.
+- Values in a list or dictionary are always written, also null.
+- Reading doesn't change.
+- From .NET 11 on, `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` can stand on
+  the type instead. It does the same in both libraries.
 
 ## Constructors, required and init
 
@@ -915,7 +952,7 @@ public partial class Person
 
 - The same object twice side by side is no cycle. It is written twice.
 - `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` leaves such a member out, as
-  it leaves out any other null.
+  it leaves out any other null. So does `DefaultIgnoreCondition` on the type.
 - The setting must be on all types of a document that can be part of a cycle. If one lacks it,
   the build says which.
 - Finding cycles costs little. 121 departments that each know the one above them, 7.7 KB of
@@ -1079,6 +1116,121 @@ error ODIN003: The type 'object?' of 'Message.Body' is not supported. Use JsonAn
 
 [Every message and what to do about it](reference.md#compiler-messages)
 
+## Plug Odinson into a server
+
+Servers, message queues and caches often have an interface of their own for what turns objects
+into bytes. Every type with `[Json]` implements `IJson<T>`, so one generic class is enough for
+all of them:
+
+```csharp
+using System.Buffers;
+using System.Text;
+using Odinson;
+
+var server = new Server();
+server.Use(typeof(Order), new OdinsonSerializer<Order>());
+server.Use(typeof(Customer), new OdinsonSerializer<Customer>());
+server.Receive(typeof(Order), """{"Id":7,"Total":12.50}"""u8);
+server.Receive(typeof(Customer), """{"Name":"Ada"}"""u8);
+
+[Json]
+public partial record Order(int Id, decimal Total);
+
+[Json]
+public partial record Customer(string Name);
+
+// Odinson for any interface like this one.
+public sealed class OdinsonSerializer<T> : ISerializer
+    where T : IJson<T>
+{
+    public object? Read(ReadOnlySpan<byte> json) => JsonExtensions.FromJson<T>(json);
+
+    public void Write(object value, IBufferWriter<byte> output) => ((T)value).WriteJson(output);
+}
+
+// This stands for the server. It knows a type only when a message arrives.
+public interface ISerializer
+{
+    object? Read(ReadOnlySpan<byte> json);
+    void Write(object value, IBufferWriter<byte> output);
+}
+
+public sealed class Server
+{
+    private readonly Dictionary<Type, ISerializer> _serializers = [];
+
+    public void Use(Type type, ISerializer serializer) => _serializers[type] = serializer;
+
+    public void Receive(Type type, ReadOnlySpan<byte> json)
+    {
+        object value = _serializers[type].Read(json)!;
+        var answer = new ArrayBufferWriter<byte>();
+        _serializers[type].Write(value, answer);
+        Console.WriteLine($"{value} -> {Encoding.UTF8.GetString(answer.WrittenSpan)}");
+    }
+}
+```
+
+```text
+Order { Id = 7, Total = 12.50 } -> {"Id":7,"Total":12.50}
+Customer { Name = Ada } -> {"Name":"Ada"}
+```
+
+**One registration per type.** A server that has only a `Type` while it runs can't get from there
+to Odinson's code without reflection, and Odinson uses none. So name each type once when the
+program starts, as above. In return it works with Native AOT, and a type that is missing shows
+at once.
+
+- `JsonExtensions` has `FromJson<T>`, `FromJsonAsync<T>` and `TryFromJson<T>` for generic code,
+  and a value of type `T` has `WriteJson`, `WriteJsonAsync`, `TryWriteJson`, `ToJson` and
+  `ToJsonUtf8Bytes`. They take what the generated methods take.
+- A type that stands in [the list](#generic-types-and-types-of-other-libraries) doesn't implement
+  `IJson<T>`. Call its methods in a class of your own.
+
+### An interface of your own
+
+The generated methods can implement an interface, also one with static members. Then the code
+that uses it doesn't need to know Odinson:
+
+```csharp
+using System.Buffers;
+using System.Text;
+using Odinson;
+
+Ping ping = Message.Parse<Ping>("""{"Number":9}""");
+Message.Send(ping);
+
+public interface IMessage
+{
+    void WriteJson(IBufferWriter<byte> output);
+}
+
+public interface IMessage<T> : IMessage
+{
+    static abstract T? FromJson(string json);
+}
+
+[Json]
+public partial record Ping(int Number) : IMessage<Ping>;
+
+public static class Message
+{
+    public static T Parse<T>(string json)
+        where T : IMessage<T> => T.FromJson(json) ?? throw new ArgumentException("There is no message.", nameof(json));
+
+    public static void Send(IMessage message)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        message.WriteJson(output);
+        Console.WriteLine(Encoding.UTF8.GetString(output.WrittenSpan));
+    }
+}
+```
+
+```text
+{"Number":9}
+```
+
 ## ASP.NET Core
 
 Read the request's body and write the response's body yourself. Both are pipes, so the bytes
@@ -1118,8 +1270,106 @@ app.MapGet("/orders/{id:int}", async (int id, HttpContext context) =>
 });
 ```
 
-A handler that takes or returns an `Order` directly still uses System.Text.Json, because
-ASP.NET Core does that part.
+A handler that takes or returns an `Order` itself uses System.Text.Json, because ASP.NET Core does
+that part. The next two sections change that. Each is a file to copy into your project.
+
+### Minimal APIs: handlers with your types
+
+ASP.NET Core lets a parameter read itself from the request, and a result write itself. This type
+does both with Odinson, for every type with `[Json]`:
+
+<!-- samples/WebApiBodies/Body.cs -->
+```csharp
+// The body of a request or a response, which Odinson reads and writes. A handler takes one or returns one.
+public sealed record Body<T>(T Value) : IBindableFromHttpContext<Body<T>>, IResult
+    where T : IJson<T>
+{
+    public static async ValueTask<Body<T>?> BindAsync(HttpContext context, ParameterInfo parameter)
+    {
+        try
+        {
+            T? value = await JsonExtensions.FromJsonAsync<T>(context.Request.BodyReader, context.RequestAborted);
+            return value is null ? throw new BadHttpRequestException("The body is null.") : new Body<T>(value);
+        }
+        catch (JsonException error)
+        {
+            throw new BadHttpRequestException(error.Message, error);
+        }
+    }
+
+    public async Task ExecuteAsync(HttpContext context)
+    {
+        context.Response.ContentType = "application/json";
+        await Value.WriteJsonAsync(context.Response.BodyWriter, context.RequestAborted);
+    }
+}
+```
+
+The handlers take one and return one. From [samples/WebApiBodies](../samples/WebApiBodies):
+
+<!-- samples/WebApiBodies/Program.cs -->
+```csharp
+// What is wrong with a body is the answer.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (BadHttpRequestException error)
+    {
+        await Results.BadRequest(error.Message).ExecuteAsync(context);
+    }
+});
+
+app.MapPost("/orders", (Body<Order> body) =>
+{
+    Order order = body.Value;
+    orders[order.Id] = order;
+    return Results.Created($"/orders/{order.Id}", null);
+});
+
+app.MapGet("/orders/{id:int}", (int id) =>
+    orders.TryGetValue(id, out Order? order) ? new Body<Order>(order) : Results.NotFound());
+```
+
+Wrong JSON, the document `null` and an empty body are answered with a 400 that says what is wrong.
+
+### Controllers
+
+MVC asks its formatters who reads and writes a type. [OdinsonFormats.cs](../samples/Mvc/OdinsonFormats.cs)
+in [samples/Mvc](../samples/Mvc) has one for each direction. Name each type once:
+
+<!-- samples/Mvc/Program.cs -->
+```csharp
+builder.Services.AddControllers(static options => new OdinsonFormats().Add<Order>().AddTo(options.InputFormatters, options.OutputFormatters));
+```
+
+The controllers stay as they are:
+
+<!-- samples/Mvc/Program.cs -->
+```csharp
+[ApiController]
+[Route("orders")]
+public sealed class OrdersController : ControllerBase
+{
+    private static readonly ConcurrentDictionary<int, Order> s_orders = new();
+
+    [HttpPost]
+    public IActionResult Create(Order order)
+    {
+        s_orders[order.Id] = order;
+        return Created($"/orders/{order.Id}", null);
+    }
+
+    [HttpGet("{id:int}")]
+    public ActionResult<Order> Get(int id) => s_orders.TryGetValue(id, out Order? order) ? order : NotFound();
+}
+```
+
+- Types that you don't add, such as a `List<Order>` that an action returns, stay with
+  System.Text.Json.
+- A wrong body gives the usual answer with a 400, and Odinson's message is in it.
 
 ## HttpClient
 

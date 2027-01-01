@@ -60,7 +60,7 @@ True
 | --- | --- |
 | `PropertyNamingPolicy` | `[Json(PropertyNamingPolicy = …)]` on the type |
 | `UseStringEnumConverter`, or a `JsonStringEnumConverter` in `Converters` | `[Json(UseStringEnumConverter = true)]` on the type |
-| `DefaultIgnoreCondition` | `[JsonIgnore(Condition = …)]` on the members |
+| `DefaultIgnoreCondition` | `[Json(DefaultIgnoreCondition = …)]` on [each type](usage.md#for-all-members-of-a-type) that it is for. The option covers all types at once |
 | `UnmappedMemberHandling` | `[JsonUnmappedMemberHandling]` on the type |
 | `IncludeFields` | `[JsonInclude]` on the fields |
 | `NumberHandling` | [`[JsonNumberHandling]`](usage.md#numbers-in-strings) on the type or the member |

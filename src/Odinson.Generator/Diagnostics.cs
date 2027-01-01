@@ -66,11 +66,18 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor OwnMethod = new("ODIN020", "The type's own method is called",
         "'{0}' has a '{1}' of its own, which is called in place of Odinson's", "Odinson", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor IgnoresAll = Error("ODIN021", "The type ignores all its members",
+        "'{0}' can't ignore its members always. Use another JsonIgnoreCondition.");
+
+    public static readonly DiagnosticDescriptor IdleCondition = new("ODIN022", "The condition has no effect",
+        "WhenWriting and WhenReading have no effect as the DefaultIgnoreCondition of '{0}', as in System.Text.Json. Use [JsonIgnore] with them.",
+        "Odinson", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
         RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
-        MixedReferenceHandling, UnsupportedReferenceHandler, Misplaced, OldLanguageForList, OwnMethod,
+        MixedReferenceHandling, UnsupportedReferenceHandler, Misplaced, OldLanguageForList, OwnMethod, IgnoresAll, IdleCondition,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

@@ -69,6 +69,9 @@ public sealed class DiagnosticTests
     [InlineData("class B { [JsonInclude] private int X; } [Json] partial class A : B;", "ODIN008 'A.X' has [JsonInclude], but Odinson's code can't access it")]
     [InlineData("[Json] partial class A { [JsonIgnore] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
     [InlineData("[Json] partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] public required int X { get; set; } }", "ODIN011 'A.X' is required, so it can't be left out of what is read")]
+    [InlineData("[Json(DefaultIgnoreCondition = JsonIgnoreCondition.Always)] partial class A;", "ODIN021 'A' can't ignore its members always. Use another JsonIgnoreCondition.")]
+    [InlineData("[Json, JsonIgnore] partial class A;", "ODIN021 'A' can't ignore its members always. Use another JsonIgnoreCondition.")]
+    [InlineData("[Json, JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { get; set; } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: the type ignores its members when writing or reading")]
     [InlineData("[Json, JsonConverter(typeof(string))] partial class A;", "ODIN004 [JsonConverter] on 'A' is not supported yet")]
     [InlineData("class X : JsonConverterAttribute; [Json] partial class A { [X] public int B { get; set; } }", "ODIN004 [X] on 'B' is not supported yet")]
     [InlineData("[Json] partial class A { [JsonConverter(typeof(JsonStringEnumConverter))] public List<DayOfWeek>? B { get; set; } }", "ODIN012 The converter 'JsonStringEnumConverter' of 'A.B' can't be used: it is for another type than System.Collections.Generic.List<System.DayOfWeek>?")]
@@ -130,6 +133,7 @@ public sealed class DiagnosticTests
     [InlineData("[assembly: Json(typeof(A))] [Json] partial class A;", "ODIN002 'A' can't have [Json]: it has [Json] itself, so it needs no place in the list")]
     [InlineData("[assembly: Json(typeof(B))] [Json] partial class A; class B : A;", "ODIN002 'B' can't have [Json]: its base 'A' has [Json], so calls would go to the base's methods. Mark the type itself with [Json]")]
     [InlineData("[assembly: Json(typeof(A))] class A { public static A? FromJson(string json) => null; }", "ODIN020 'A' has a 'FromJson' of its own, which is called in place of Odinson's")]
+    [InlineData("[Json(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWriting)] partial class A;", "ODIN022 WhenWriting and WhenReading have no effect as the DefaultIgnoreCondition of 'A', as in System.Text.Json. Use [JsonIgnore] with them.")]
     [InlineData("[assembly: Json(typeof(A))] class B { internal string ToJson() => \"\"; } class A : B;", "ODIN020 'A' has a 'ToJson' of its own, which is called in place of Odinson's")]
     public void AnEntryBesideARightOneSaysWhy(string source, string message)
     {

@@ -23,6 +23,10 @@ public sealed class JsonAttribute : Attribute
     /// <summary>How member names become JSON names. JsonPropertyName overrides it.</summary>
     public JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
 
+    /// <summary>When a member is left out in writing. JsonIgnore overrides it, on a member and on the type. A value in a list or
+    /// dictionary is always written.</summary>
+    public JsonIgnoreCondition DefaultIgnoreCondition { get; set; }
+
     /// <summary>Whether the enums in this type's members are written by name. A JsonConverter on a member overrides it.</summary>
     public bool UseStringEnumConverter { get; set; }
 
