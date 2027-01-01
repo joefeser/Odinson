@@ -12,11 +12,19 @@ public sealed partial class DocumentationTests
     // What the short pieces of code on the front pages leave out.
     private const string Given = """
         global using static Given;
+        global using Shop;
         internal static class Given
         {
             public static readonly byte[] utf8Bytes = "{}"u8.ToArray();
             public static readonly System.IO.Stream stream = System.IO.Stream.Null;
             public static readonly System.Buffers.ArrayBufferWriter<byte> buffer = new();
+        }
+
+        // A program's own types of these names come first.
+        namespace Shop
+        {
+            public class Page<T>;
+            public class Order;
         }
         """;
 

@@ -26,6 +26,10 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         {
             code.Open($"internal static {(type.HidesListedReading ? "new " : "")}{type.TypeName} ReadJsonMembers(ref global::Odinson.JsonReader reader, global::Odinson.Formats.JsonKind kind)");
         }
+        else if (type.Extensions is not null)
+        {
+            code.Open($"internal static {type.TypeName} ReadJsonValue(ref global::Odinson.JsonReader reader)");
+        }
         else
         {
             code.Line("/// <summary>Reads one value that is not null. After an error the result means nothing.</summary>");
@@ -37,7 +41,12 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         EmitRequiredCheck(members);
         EmitResult(members);
         code.Close();
-        foreach (MemberModel member in members.Where(static member => member.InitSetter is not null))
+    }
+
+    // They stand beside the method.
+    public void EmitInitSetters()
+    {
+        foreach (MemberModel member in type.Members.Where(static member => member.InitSetter is not null))
             EmitInitSetter(member, member.InitSetter!);
         if (type.ExtraMembers is { InitSetter: { } setter } extra)
             EmitInitSetter(extra, setter);

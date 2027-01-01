@@ -57,11 +57,20 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor UnsupportedReferenceHandler = Error("ODIN017", "The reference handler is not supported",
         "'{0}' can't use this ReferenceHandler. Odinson supports IgnoreCycles only. For Preserve, use System.Text.Json.");
 
+    public static readonly DiagnosticDescriptor Misplaced = Error("ODIN018", "[Json] is in the wrong place",
+        "[Json] can't be used like this: {0}");
+
+    public static readonly DiagnosticDescriptor OldLanguageForList = Error("ODIN019", "The language version is too old for a list",
+        "Listing a type with [assembly: Json(typeof(...))] needs C# 14 or later");
+
+    public static readonly DiagnosticDescriptor OwnMethod = new("ODIN020", "The type's own method is called",
+        "'{0}' has a '{1}' of its own, which is called in place of Odinson's", "Odinson", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
         RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
-        MixedReferenceHandling, UnsupportedReferenceHandler,
+        MixedReferenceHandling, UnsupportedReferenceHandler, Misplaced, OldLanguageForList, OwnMethod,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

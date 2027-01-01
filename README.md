@@ -307,6 +307,13 @@ adds 80 KB and 34 KB.
 lists, sets, dictionaries and the usual values from `decimal` to `DateTimeOffset`, `Guid`
 and `Uri`.
 
+**Types you can't touch.** [One line](docs/usage.md#generic-types-and-types-of-other-libraries)
+adds the same methods to a generic type, a list, or a class from another library:
+
+```csharp
+[assembly: Json(typeof(Page<Order>))]
+```
+
 **Derived types.** `[JsonDerivedType]` on a base class says which types there are. The
 member that names the type may stand anywhere in the object.
 

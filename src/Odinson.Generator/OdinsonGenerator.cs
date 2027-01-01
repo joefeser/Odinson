@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Odinson.Generator.Analysis;
@@ -6,7 +7,7 @@ using Odinson.Generator.Model;
 
 namespace Odinson.Generator;
 
-/// <summary>Writes the JSON reader and writer of each type with [Json].</summary>
+/// <summary>Writes the JSON reader and writer of each type with [Json], and of each type in an assembly's list.</summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class OdinsonGenerator : IIncrementalGenerator
 {
@@ -19,12 +20,28 @@ public sealed class OdinsonGenerator : IIncrementalGenerator
             static (match, cancellation) => new TypeReader(match.SemanticModel.Compilation, cancellation).Read((INamedTypeSymbol)match.TargetSymbol))
             .WithTrackingName("Types");
 
-        context.RegisterSourceOutput(results, static (output, result) =>
+        IncrementalValuesProvider<GenerationResult> listed = context.SyntaxProvider.ForAttributeWithMetadataName(
+            WellKnownNames.JsonAttribute,
+            static (node, _) => node is CompilationUnitSyntax,
+            static (match, cancellation) => new EquatableArray<GenerationResult>(
+                [.. match.Attributes.Select(attribute => new TypeReader(match.SemanticModel.Compilation, cancellation, attribute).ReadEntry())]))
+            .SelectMany(static (results, _) => results)
+            .WithTrackingName("Listed");
+
+        context.RegisterSourceOutput(results, Write);
+        context.RegisterSourceOutput(listed, Write);
+        context.RegisterSourceOutput(listed.Where(static result => result.Type is not null).Collect().Select(static (all, _) => all.Length > 0), static (output, isNeeded) =>
         {
-            foreach (DiagnosticModel diagnostic in result.Diagnostics)
-                output.ReportDiagnostic(diagnostic.ToDiagnostic());
-            if (result.Type is { } type)
-                output.AddSource(type.FileName, TypeEmitter.Emit(type));
+            if (isNeeded)
+                output.AddSource("Microsoft.CodeAnalysis.EmbeddedAttribute.g.cs", ExtensionEmitter.EmbeddedAttribute);
         });
+    }
+
+    private static void Write(SourceProductionContext output, GenerationResult result)
+    {
+        foreach (DiagnosticModel diagnostic in result.Diagnostics)
+            output.ReportDiagnostic(diagnostic.ToDiagnostic());
+        if (result.Type is { } type)
+            output.AddSource(type.FileName, TypeEmitter.Emit(type));
     }
 }

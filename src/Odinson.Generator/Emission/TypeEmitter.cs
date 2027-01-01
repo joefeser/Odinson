@@ -18,6 +18,22 @@ internal static class TypeEmitter
         code.Line("#nullable disable warnings");
         code.Line("#pragma warning disable CS0612, CS0618 // The use of an obsolete member is the user's to judge.");
         code.Line();
+        if (type.Extensions is null)
+            EmitPart(code, type, reads, writes);
+        else
+            new ExtensionEmitter(code, type).EmitStart(reads, writes, methods);
+        new ValueMethodEmitter(code, methods, new CollectionBodies(code, reads, writes, type.IgnoresCycles), new ConverterBodies(code), new EnumBodies(code, string.Empty), new EnumBodies(code, "Key")).Emit();
+
+        for (int i = 0; i < type.Declarations.Count; i++)
+            code.Close();
+        if (type.Extensions is not null || type.Namespace is not null)
+            code.Close();
+        return code.ToString();
+    }
+
+    // The type's other part. The caller closes it.
+    private static void EmitPart(CodeWriter code, TypeModel type, ValueReadEmitter reads, ValueWriteEmitter writes)
+    {
         if (type.Namespace is not null)
             code.Open($"namespace {type.Namespace}");
         foreach (string declaration in type.Declarations.Take(type.Declarations.Count - 1))
@@ -29,17 +45,12 @@ internal static class TypeEmitter
             new ListedMethodEmitter(code, type).Emit();
         if (!type.IsAbstract)
         {
-            new ReadMethodEmitter(code, reads, type).Emit();
+            var read = new ReadMethodEmitter(code, reads, type);
+            read.Emit();
+            read.EmitInitSetters();
             code.Line();
         }
 
         new WriteMethodEmitter(code, writes, type).Emit();
-        new ValueMethodEmitter(code, methods, new CollectionBodies(code, reads, writes, type.IgnoresCycles), new ConverterBodies(code), new EnumBodies(code, string.Empty), new EnumBodies(code, "Key")).Emit();
-
-        for (int i = 0; i < type.Declarations.Count; i++)
-            code.Close();
-        if (type.Namespace is not null)
-            code.Close();
-        return code.ToString();
     }
 }

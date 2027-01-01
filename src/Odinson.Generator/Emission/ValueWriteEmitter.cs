@@ -44,6 +44,7 @@ internal sealed class ValueWriteEmitter(CodeWriter code, ValueMethods methods)
         ValueKind.Decimal => $"writer.PutDecimal({expression});",
         ValueKind.String => $"writer.PutString({expression});",
         ValueKind.Enum => $"writer.{(value.Element!.Kind <= ValueKind.Int64 ? "PutSigned" : "PutUnsigned")}(({value.Element.TypeName}){expression});",
+        ValueKind.JsonType when value.Extensions is not null => $"global::{value.Extensions}.WriteJson({expression}, ref writer);",
         ValueKind.JsonType => $"{expression}.WriteJson(ref writer);",
         ValueKind.Array or ValueKind.List or ValueKind.Set or ValueKind.Dictionary or ValueKind.Converted or ValueKind.NamedEnum or ValueKind.EnumKey => $"Write{methods.NameOf(value)}(ref writer, {expression});",
         ValueKind.Char or ValueKind.Guid or ValueKind.DateTime or ValueKind.DateTimeOffset or ValueKind.DateOnly or ValueKind.TimeOnly or

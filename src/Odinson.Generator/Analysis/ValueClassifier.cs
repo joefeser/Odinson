@@ -6,7 +6,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Analysis;
 
 // Says how a type stands in JSON, or that Odinson does not support it.
-internal sealed class ValueClassifier(ConverterReader converters, bool namesEnums)
+internal sealed class ValueClassifier(ConverterReader converters, TypeList list, bool namesEnums)
 {
     private static readonly Dictionary<SpecialType, ValueKind> SpecialTypes = new()
     {
@@ -55,9 +55,10 @@ internal sealed class ValueClassifier(ConverterReader converters, bool namesEnum
     };
 
     private readonly HashSet<ITypeSymbol> _jsonTypes = new(SymbolEqualityComparer.Default);
+    private readonly HashSet<ITypeSymbol> _listedTypes = new(SymbolEqualityComparer.Default);
 
     // The types with [Json] in all that was classified.
-    public IEnumerable<ITypeSymbol> JsonTypes => _jsonTypes;
+    public IEnumerable<ITypeSymbol> JsonTypes => _jsonTypes.Concat(_listedTypes);
 
     // What a member's type failed on: itself, or what a collection in it holds.
     public ITypeSymbol? Unsupported { get; private set; }
@@ -92,20 +93,31 @@ internal sealed class ValueClassifier(ConverterReader converters, bool namesEnum
         if (HasJsonAttribute(named))
             _jsonTypes.Add(named);
         if (_jsonTypes.Contains(named) || named.ToDisplayString() == WellKnownNames.Value)
-            return Create(ValueKind.JsonType, type) with { CanHoldObjects = _jsonTypes.Contains(named) };
+            return CreateJson(named, null);
         if (named.TypeKind == TypeKind.Enum)
             return new JsonAttributes(named).Unsupported.Any() ? null : WithElement(ValueKind.Enum, type, named.EnumUnderlyingType!);
 
         string space = named.ContainingNamespace?.ToDisplayString() ?? string.Empty;
         if (space == "System" && SystemTypes.TryGetValue(named.Name, out ValueKind system) && !named.IsGenericType)
             return Create(system, type);
-        if (space == "System.Collections.Generic" && Collections.TryGetValue(named.MetadataName, out ValueKind collection))
-            return collection == ValueKind.Dictionary ? CreateDictionary(named) : WithElement(collection, type, named.TypeArguments[0]);
-        return null;
+        if (IsKnownCollection(named))
+            return Collections[named.MetadataName] is var collection and not ValueKind.Dictionary ? WithElement(collection, type, named.TypeArguments[0]) : CreateDictionary(named);
+        if (list.ClassNameOf(named) is not { } extensions)
+            return null;
+        _listedTypes.Add(named);
+        return CreateJson(named, extensions);
     }
 
+    private ValueModel CreateJson(INamedTypeSymbol type, string? extensions) =>
+        Create(ValueKind.JsonType, type) with { CanHoldObjects = type.ToDisplayString() != WellKnownNames.Value, Extensions = extensions };
+
+    // One of .NET's that members can have. A list of types may name it too, which makes no difference for members: what they
+    // say about its elements still counts.
+    public static bool IsKnownCollection(INamedTypeSymbol type) =>
+        Collections.ContainsKey(type.MetadataName) && type.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic";
+
     public static bool HasJsonAttribute(ITypeSymbol type) =>
-        type.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == WellKnownNames.JsonAttribute);
+        type.GetAttributes().Any(TypeList.IsJsonAttribute);
 
     // System.Text.Json writes such a type as an array or a dictionary, whatever other members it has.
     public static bool IsCollection(ITypeSymbol type) => type.AllInterfaces.Any(static contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);

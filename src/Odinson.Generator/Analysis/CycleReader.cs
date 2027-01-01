@@ -19,24 +19,33 @@ internal sealed class CycleReader(Compilation compilation, int handler, Cancella
 
     // One with another setting would write some cycles as null and stop at others, depending on where they begin. Where no
     // cycle is possible, the setting makes no difference.
-    public bool Fits(ITypeSymbol contained) => new JsonSettings(contained).ReferenceHandler == handler || !CanHoldCycle(contained);
+    public bool Fits(ITypeSymbol contained)
+    {
+        TypeList list = TypeList.Of(compilation.Assembly);
+        return new JsonSettings(contained, list).ReferenceHandler == handler || !CanHoldCycle(contained, list);
+    }
 
-    private bool CanHoldCycle(ITypeSymbol type)
+    private bool CanHoldCycle(ITypeSymbol type, TypeList list)
     {
         cancellation.ThrowIfCancellationRequested();
         if (!_cycles.TryGetValue(type, out bool known))
         {
             _cycles[type] = true;
-            _cycles[type] = known = FindCycle((INamedTypeSymbol)type);
+            _cycles[type] = known = FindCycle((INamedTypeSymbol)type, list);
         }
 
         return known;
     }
 
-    private bool FindCycle(INamedTypeSymbol type)
+    private bool FindCycle(INamedTypeSymbol type, TypeList list)
     {
-        var classifier = new ValueClassifier(new ConverterReader(compilation, type), new JsonSettings(type).UseStringEnumConverter);
-        foreach (FoundMember member in new MemberFinder(compilation, type).Find().Where(static member => JsonIgnoreConditions.IsWritten(member.Attributes)))
+        // A marked type was made with the list of its own assembly.
+        bool isMarked = ValueClassifier.HasJsonAttribute(type);
+        ISymbol user = isMarked ? type : compilation.Assembly;
+        if (isMarked)
+            list = TypeList.Of(type.ContainingAssembly);
+        var classifier = new ValueClassifier(new ConverterReader(compilation, user), list, new JsonSettings(type, list).UseStringEnumConverter);
+        foreach (FoundMember member in new MemberFinder(compilation, type, user).Find().Where(static member => JsonIgnoreConditions.IsWritten(member.Attributes)))
         {
             // A converter can write anything.
             if (HasConverter(classifier.Classify(member.Type, member.Attributes)))
@@ -45,7 +54,7 @@ internal sealed class CycleReader(Compilation compilation, int handler, Cancella
 
         var derived = new DerivedTypesReader(type, new JsonAttributes(type));
         derived.Read();
-        return classifier.JsonTypes.Concat(derived.JsonTypes.Where(listed => !SymbolEqualityComparer.Default.Equals(listed, type))).Any(CanHoldCycle);
+        return classifier.JsonTypes.Concat(derived.JsonTypes.Where(listed => !SymbolEqualityComparer.Default.Equals(listed, type))).Any(contained => CanHoldCycle(contained, list));
     }
 
     private static bool HasConverter(ValueModel? value) => value is not null && (value.Kind == ValueKind.Converted || HasConverter(value.Element));

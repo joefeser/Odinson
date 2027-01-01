@@ -1,9 +1,33 @@
+hidden interface Odinson.Documents.IJsonHolder<T, TSelf> : IJson<TSelf> where TSelf : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, TSelf>, ValueType
+  static abstract TSelf Hold(T? value)
+  abstract T? Value { get; }
 hidden static class Odinson.Documents.JsonElements
   static T?[]? ReadArray<T>(ReadOnlySpan<Byte> utf8Json) where T : IJson<T>
   static IAsyncEnumerable<T?> ReadArrayAsync<T>(Stream utf8Json, CancellationToken cancellationToken) where T : IJson<T>
   static IAsyncEnumerable<T?> ReadLinesAsync<T>(Stream utf8Json, CancellationToken cancellationToken) where T : IJson<T>
   static ValueTask WriteArrayAsync<T>(Stream output, IAsyncEnumerable<T?> values, CancellationToken cancellationToken) where T : IJson<T>
   static ValueTask WriteLinesAsync<T>(Stream output, IAsyncEnumerable<T?> values, CancellationToken cancellationToken) where T : IJson<T>
+hidden static class Odinson.Documents.JsonHolders
+  static T? Read<T, THolder>(in ReadOnlySequence<Byte> utf8Json) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static T? Read<T, THolder>(Stream utf8Json) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static T? Read<T, THolder>(ReadOnlySpan<Byte> utf8Json) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static T? Read<T, THolder>(String json) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static T?[]? ReadArray<T, THolder>(ReadOnlySpan<Byte> utf8Json) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static IAsyncEnumerable<T?> ReadArrayAsync<T, THolder>(Stream utf8Json, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static ValueTask<T?> ReadAsync<T, THolder>(PipeReader utf8Json, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static ValueTask<T?> ReadAsync<T, THolder>(Stream utf8Json, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static IAsyncEnumerable<T?> ReadLinesAsync<T, THolder>(Stream utf8Json, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static Byte[] ToBytes<T, THolder>(T? value) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static String ToText<T, THolder>(T? value) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static Boolean TryRead<T, THolder>(ReadOnlySpan<Byte> utf8Json, out T? value, out JsonError error, out Int32 bytePosition) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static Boolean TryRead<T, THolder>(String json, out T? value, out JsonError error, out Int32 position) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static Boolean TryWrite<T, THolder>(T? value, Span<Byte> destination, out Int32 bytesWritten) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static Void Write<T, THolder>(T? value, IBufferWriter<Byte> output) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static Void Write<T, THolder>(T? value, Stream output) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static ValueTask WriteArrayAsync<T, THolder>(Stream output, IAsyncEnumerable<T?> values, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static ValueTask WriteAsync<T, THolder>(T? value, PipeWriter output, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static ValueTask WriteAsync<T, THolder>(T? value, Stream output, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
+  static ValueTask WriteLinesAsync<T, THolder>(Stream output, IAsyncEnumerable<T?> values, CancellationToken cancellationToken) where THolder : NotNullableValueTypeConstraint, DefaultConstructorConstraint, IJsonHolder<T, THolder>, ValueType
 hidden static class Odinson.Documents.JsonSource
   static T? Read<T>(in ReadOnlySequence<Byte> utf8Json) where T : IJson<T>
   static T? Read<T>(Stream utf8Json) where T : IJson<T>
@@ -119,8 +143,10 @@ readonly struct Odinson.JsonAny : IEquatable<JsonAny>, IJson<JsonAny>
   static ValueTask WriteJsonLinesAsync(Stream output, IAsyncEnumerable<JsonAny> values, CancellationToken cancellationToken = default)
 sealed class Odinson.JsonAttribute : Attribute
   new()
+  new(Type type)
   JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
   JsonKnownReferenceHandler ReferenceHandler { get; set; }
+  Type? Type { get; }
   Boolean UseStringEnumConverter { get; set; }
 enum Odinson.JsonError : Enum, IComparable, IConvertible, IFormattable, ISpanFormattable
   const JsonError ControlCharacterInString = 5

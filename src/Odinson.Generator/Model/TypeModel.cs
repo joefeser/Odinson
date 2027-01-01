@@ -3,6 +3,15 @@ namespace Odinson.Generator.Model;
 // Everything the emitter needs to know of a [Json] type. It holds no symbols, which would keep whole compilations alive.
 internal sealed record TypeModel(string TypeName, string FileName, bool IsValueType)
 {
+    // The class for its methods if it is listed and can't have them itself.
+    public string? Extensions { get; init; }
+
+    // The object in the methods that write it.
+    public string Self => Extensions is null ? "this" : "self";
+
+    // What a listed collection is. It has no members.
+    public ValueModel? Collection { get; init; }
+
     public string? Namespace { get; init; }
 
     // Such as "partial record", from the outermost type to the type itself.

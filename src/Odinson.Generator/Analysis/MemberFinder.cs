@@ -8,7 +8,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Odinson.Generator.Analysis;
 
 // Finds the members that System.Text.Json takes, in its order: the type's own before its base's, properties before fields.
-internal sealed class MemberFinder(Compilation compilation, INamedTypeSymbol type)
+// The code that uses them is in the user, which is the type itself or an assembly.
+internal sealed class MemberFinder(Compilation compilation, INamedTypeSymbol type, ISymbol user)
 {
     public IEnumerable<FoundMember> Find()
     {
@@ -39,12 +40,13 @@ internal sealed class MemberFinder(Compilation compilation, INamedTypeSymbol typ
                 {
                     CanWrite = CanUse(property.GetMethod, isIncluded),
                     CanRead = CanUse(property.SetMethod, isIncluded),
+                    IsPartlyHidden = isIncluded && (IsHidden(property.GetMethod) || IsHidden(property.SetMethod)),
                     IsInitOnly = property.SetMethod?.IsInitOnly == true,
                     IsRequired = property.IsRequired,
                     IsPlain = IsAutomatic(property),
                 };
             case IFieldSymbol field when isIncluded:
-                bool isAccessible = compilation.IsSymbolAccessibleWithin(field, type);
+                bool isAccessible = compilation.IsSymbolAccessibleWithin(field, user);
                 return new FoundMember(field, field.Type, attributes)
                 {
                     CanWrite = isAccessible,
@@ -58,7 +60,9 @@ internal sealed class MemberFinder(Compilation compilation, INamedTypeSymbol typ
     }
 
     private bool CanUse(IMethodSymbol? accessor, bool isIncluded) =>
-        accessor is not null && (accessor.DeclaredAccessibility == Accessibility.Public || (isIncluded && compilation.IsSymbolAccessibleWithin(accessor, type)));
+        accessor is not null && (accessor.DeclaredAccessibility == Accessibility.Public || (isIncluded && !IsHidden(accessor)));
+
+    private bool IsHidden(IMethodSymbol? accessor) => accessor is not null && !compilation.IsSymbolAccessibleWithin(accessor, user);
 
     // Whether the compiler wrote the setter. It is unknown for a property of another assembly.
     private static bool IsAutomatic(IPropertySymbol property) => property.DeclaringSyntaxReferences.Any(static reference => reference.GetSyntax() switch

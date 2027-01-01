@@ -21,6 +21,7 @@ Odinson needs .NET 10 or later, and C# 13 or later.
 [Enums by name](#enums-by-name) · [Numbers in strings](#numbers-in-strings) ·
 [JSON you don't know](#json-you-dont-know) ·
 [Nested types](#nested-types-and-base-classes) ·
+[Generic types and types of other libraries](#generic-types-and-types-of-other-libraries) ·
 [Objects that contain themselves](#objects-that-contain-themselves) · [Derived types](#derived-types) ·
 [Errors](#errors) · [ASP.NET Core](#aspnet-core) · [HttpClient](#httpclient) ·
 [Native AOT and trimming](#native-aot-and-trimming)
@@ -51,7 +52,8 @@ Ada
 ```
 
 Classes, records, structs and record structs work, also inside other types. If the type is
-inside another one, that one must be `partial` too.
+inside another one, that one must be `partial` too. A type that can't be `partial` goes
+[in a list](#generic-types-and-types-of-other-libraries).
 
 ## Reading
 
@@ -468,7 +470,7 @@ What a member can be:
 | Collections | `T[]`, `List<T>`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `HashSet<T>`, `ISet<T>`, `IReadOnlySet<T>` |
 | Dictionaries | `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>` with a string, an integer or an enum as the key |
 | Nullable values | `T?` of every value type here |
-| Your own | Types with `[Json]`, and types with [a converter](#your-own-formats) |
+| Your own | Types with `[Json]`, types [in the list](#generic-types-and-types-of-other-libraries), and types with [a converter](#your-own-formats) |
 
 They nest as deep as you like: a `Dictionary<string, List<Item[]>>` is fine. For anything
 else the compiler reports [ODIN003](reference.md#compiler-messages).
@@ -784,8 +786,79 @@ tests
 {"Doors":5,"Wheels":4}
 ```
 
-Generic types can't have `[Json]`, and a member is read and written as its declared type, unless
-that type [lists its derived types](#derived-types). More than 64 levels of nesting are an error.
+A member is read and written as its declared type, unless that type
+[lists its derived types](#derived-types). More than 64 levels of nesting are an error.
+
+## Generic types and types of other libraries
+
+List a type that you can't mark with `[Json]`, in any file of your project. It gets the same
+methods, and other types can have it as a member.
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+[assembly: Json(typeof(Page<Order>))]
+[assembly: Json(typeof(Page<string>))]
+[assembly: Json(typeof(Address), PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[assembly: Json(typeof(List<Order>))]
+
+Page<Order> page = Page<Order>.FromJson("""{"Items":[{"Id":7,"To":{"city":"Oslo"}}],"Next":2}""")!;
+Console.WriteLine(page.Items[0].To!.City);
+Console.WriteLine(page.ToJson());
+
+Console.WriteLine(new Page<string> { Items = ["a", "b"] }.ToJson());
+
+List<Order> orders = [new(8, null)];
+Console.WriteLine(orders.ToJson());
+
+[Json]
+public partial record Order(int Id, Address? To);
+
+public class Page<T>
+{
+    public List<T> Items { get; init; } = [];
+
+    public int? Next { get; init; }
+}
+
+// Such as a class of another library.
+public class Address
+{
+    public string? City { get; set; }
+}
+```
+
+```text
+Oslo
+{"Items":[{"Id":7,"To":{"city":"Oslo"}}],"Next":2}
+{"Items":["a","b"],"Next":null}
+[{"Id":8,"To":null}]
+```
+
+What you can list:
+
+- **A generic type with its arguments.** `Page<Order>` and `Page<string>` are two entries. Each
+  gets code of its own, as direct as that of a type with `[Json]`.
+- **A class or struct of another library**, or one of yours that isn't `partial`. Attributes on
+  its members count. The settings of `[Json]` stand in the list.
+- **A collection**, of the kinds [above](#collections-and-dictionaries): `List<Order>`,
+  `Dictionary<string, Order>`, `List<int>`. For an array there is `Order.FromJsonArray`. As
+  a member, a collection needs no entry.
+
+What to know:
+
+- It needs C# 14, which .NET 10 projects have.
+- The methods are there in the project with the list, and nowhere else. Two projects can list
+  the same type.
+- Only what your project can access takes part: a private setter of another library stays
+  unused.
+- `where T : IJson<T>` doesn't take a listed type, because the type itself doesn't change. So
+  `JsonAny.From`, `GetValue<T>` and your own generic methods take types with `[Json]` only.
+  Give them one that has the listed type as a member. In
+  [a converter](#your-own-formats), call `Page<Order>.ReadJson(ref reader)` and
+  `page.WriteJson(ref writer)`.
+- A class with [a list of derived types](#derived-types) can't be listed. It needs `[Json]`.
 
 ## Objects that contain themselves
 

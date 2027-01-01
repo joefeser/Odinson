@@ -50,9 +50,37 @@ public sealed class CachingTests
         Assert.All(compiled.Result.GeneratedSources, static source => Assert.Contains("ReadJsonMembers", source.SourceText.ToString(), StringComparison.Ordinal));
     }
 
+    // A listed type is looked at again when anything changes, but its code is only written again if it is another.
+    [Fact]
+    public void AnEditElsewhereWritesNoListedTypeAgain()
+    {
+        var compiled = new Compiled("[assembly: Json(typeof(P<int>))] [assembly: Json(typeof(List<int>))] class P<T> { public T? X { get; set; } }");
+        Assert.Equal(3, compiled.Result.GeneratedSources.Length);
+        compiled.Add("class Other;");
+
+        Assert.Equal(3, compiled.Result.GeneratedSources.Length);
+        Assert.All(compiled.Result.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static run => run.Outputs),
+            static output => Assert.Equal(IncrementalStepRunReason.Cached, output.Reason));
+    }
+
+    // What the list says decides how another type's member is written.
+    [Fact]
+    public void AnEditOfTheListCounts()
+    {
+        const string Member = "class P<T>; [Json] partial class A { public P<int>? X { get; set; } }";
+        var compiled = new Compiled(Member);
+        Assert.Single(compiled.Diagnostics);
+
+        compiled.Replace("[assembly: Json(typeof(P<int>))] " + Member);
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+        Assert.Equal(3, compiled.Result.GeneratedSources.Length);
+    }
+
     private static void AssertReasons(Compiled compiled, IncrementalStepRunReason types, IncrementalStepRunReason output)
     {
         Assert.Contains(compiled.Result.TrackedSteps["Types"].Single().Outputs.Single().Reason, new[] { types, IncrementalStepRunReason.Cached }.Take(types == IncrementalStepRunReason.Modified ? 1 : 2));
-        Assert.Equal(output, compiled.Result.TrackedOutputSteps.Single().Value.Single().Outputs.Single().Reason);
+        // The other one only says whether anything is listed.
+        Assert.Equal(output, compiled.Result.TrackedOutputSteps.Single().Value.Single(static run => run.Inputs.Single().Source.Outputs.Single().Value is not bool).Outputs.Single().Reason);
     }
 }

@@ -2,10 +2,24 @@ using System.Text.Json.Serialization;
 
 namespace Odinson;
 
-/// <summary>Generates a JSON reader and writer for a partial type.</summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
+/// <summary>Generates a JSON reader and writer: for a partial type that has it, or for a type that an assembly lists, such as
+/// [assembly: Json(typeof(Page&lt;Order&gt;))].</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Assembly, AllowMultiple = true, Inherited = false)]
 public sealed class JsonAttribute : Attribute
 {
+    /// <summary>For the type that it stands on.</summary>
+    public JsonAttribute()
+    {
+    }
+
+    /// <summary>For a type that can't have the attribute itself, as it is generic or belongs to another assembly. It stands on
+    /// the assembly then, and holds for this project only.</summary>
+    /// <param name="type">The type, with its type arguments.</param>
+    public JsonAttribute(Type type) => Type = type;
+
+    /// <summary>The listed type. Null where the attribute stands on a type.</summary>
+    public Type? Type { get; }
+
     /// <summary>How member names become JSON names. JsonPropertyName overrides it.</summary>
     public JsonKnownNamingPolicy PropertyNamingPolicy { get; set; }
 
