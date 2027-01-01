@@ -34,7 +34,7 @@ for exactly the types you marked, and you can step into every line of it.
 [API and compiler messages](docs/reference.md) ·
 [Moving from System.Text.Json](docs/from-system-text-json.md) · [Projects to run](samples)
 
-<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 28 ns with Odinson and 282 ns with System.Text.Json; reading an order with eight lines 2.1 and 9.1 microseconds; writing the order 1.2 and 3.2 microseconds; reading a large object 60 and 204 microseconds. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 868 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 375 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
+<p align="center"><img src="assets/faster-and-smaller.svg" alt="Times with .NET 11 Native AOT on an Intel Core i7-7820HQ. Reading a tiny event takes 28 ns with Odinson and 288 ns with System.Text.Json; reading an order with eight lines 2.1 and 9.3 microseconds; writing the order 1.2 and 3.1 microseconds; reading a large object 59 and 203 microseconds. With the JIT, Odinson is 7.6, 4.3, 2.3 and 3.1 times faster at these. Reading the event allocates 24 bytes with Odinson and 104 with System.Text.Json; reading the order 1,944 and 3,576 bytes; reading a thousand orders 1,961 and 3,121 KB. A complete WebAssembly program that reads and writes 30 record types is 838 KB with Odinson and 4,371 KB with System.Text.Json when compiled for speed, and 381 and 2,018 KB when compiled for size, uncompressed." width="820"></p>
 
 ## The code you get
 
@@ -157,27 +157,71 @@ set `EmitCompilerGeneratedFiles` to `true` in the project and look in its `obj` 
 JSON arrives as UTF-8. Odinson reads the bytes where they are and puts the values
 straight into your object, with no converters, metadata or lookups in between.
 
-Against System.Text.Json (STJ) with its source generator, Odinson is 1.97 to 14.1 times faster
-with Native AOT on .NET 11, on an Apple M1 and an Intel i7-7820HQ:
+Against System.Text.Json (STJ) with its source generator, Odinson is 1.95 to 10.4 times faster
+here, on .NET 11 with the JIT and as Native AOT:
 
-| | Apple M1: STJ | Odinson | Faster | Intel i7: STJ | Odinson | Faster |
+| Apple M1 | JIT: STJ | Odinson | Faster | Native AOT: STJ | Odinson | Faster |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Read a tiny event | 139 ns | **14.8 ns** | 9.4× | 282 ns | **28 ns** | 9.9× |
-| Write it | 32 ns | **13.1 ns** | 2.5× | 60 ns | **25 ns** | 2.4× |
-| Read an order with eight lines | 4.7 µs | **1.0 µs** | 4.6× | 9.1 µs | **2.1 µs** | 4.3× |
-| Write it | 1.5 µs | **0.75 µs** | 2.0× | 3.2 µs | **1.2 µs** | 2.5× |
-| Read a large object, 79 properties in 31 KB | 101 µs | **30 µs** | 3.3× | 204 µs | **60 µs** | 3.4× |
-| Write it | 45 µs | **20 µs** | 2.2× | 92 µs | **35 µs** | 2.6× |
-| Read a discussion, replies 60 levels deep, 13 KB | 53 µs | **11 µs** | 4.9× | 100 µs | **20 µs** | 4.9× |
-| Write it | 12 µs | **5.5 µs** | 2.2× | 22 µs | **8.4 µs** | 2.6× |
-| Read 60 objects, each inside the one before | 21 µs | **1.8 µs** | 11.3× | 40 µs | **2.8 µs** | 14.1× |
-| Write them | 3.0 µs | **1.0 µs** | 3.0× | 5.5 µs | **1.3 µs** | 4.2× |
-| Read a hundred messages in Japanese, 36 KB | 165 µs | **67 µs** | 2.5× | 265 µs | **110 µs** | 2.4× |
-| Write them | 43 µs | **13 µs** | 3.3× | 67 µs | **22 µs** | 3.0× |
-| Read a thousand orders | 5.1 ms | **1.2 ms** | 4.1× | 9.9 ms | **2.4 ms** | 4.2× |
-| Write them | 1.5 ms | **0.75 ms** | 1.97× | 3.1 ms | **1.3 ms** | 2.4× |
+| Read a tiny event | 106 ns | **15.6 ns** | 6.8× | 144 ns | **15.4 ns** | 9.3× |
+| Write it | 26 ns | **12.3 ns** | 2.1× | 32 ns | **13.1 ns** | 2.5× |
+| Read an order with eight lines | 3.5 µs | **0.83 µs** | 4.3× | 4.7 µs | **1.0 µs** | 4.5× |
+| Write it | 1.1 µs | **0.50 µs** | 2.3× | 1.5 µs | **0.75 µs** | 2.0× |
+| Read a large object, 79 properties in 31 KB | 68 µs | **25 µs** | 2.7× | 101 µs | **31 µs** | 3.3× |
+| Write it | 33 µs | **14 µs** | 2.3× | 45 µs | **20 µs** | 2.3× |
+| Read a discussion, replies 60 levels deep, 13 KB | 39 µs | **9.3 µs** | 4.1× | 52 µs | **11 µs** | 4.8× |
+| Write it | 8.3 µs | **4.1 µs** | 2.0× | 12 µs | **5.5 µs** | 2.2× |
+| Read a hundred messages in Japanese, 36 KB | 135 µs | **50 µs** | 2.7× | 166 µs | **54 µs** | 3.1× |
+| Write them | 32 µs | **10 µs** | 3.2× | 42 µs | **13 µs** | 3.2× |
 
+| Intel i7 | JIT: STJ | Odinson | Faster | Native AOT: STJ | Odinson | Faster |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Read a tiny event | 209 ns | **28 ns** | 7.6× | 288 ns | **28 ns** | 10.4× |
+| Write it | 49 ns | **25 ns** | 1.95× | 61 ns | **24 ns** | 2.5× |
+| Read an order with eight lines | 7.0 µs | **1.6 µs** | 4.3× | 9.3 µs | **2.1 µs** | 4.5× |
+| Write it | 2.2 µs | **0.98 µs** | 2.3× | 3.1 µs | **1.2 µs** | 2.5× |
+| Read a large object, 79 properties in 31 KB | 149 µs | **49 µs** | 3.1× | 203 µs | **59 µs** | 3.4× |
+| Write it | 66 µs | **27 µs** | 2.4× | 92 µs | **34 µs** | 2.7× |
+| Read a discussion, replies 60 levels deep, 13 KB | 76 µs | **16 µs** | 4.8× | 101 µs | **19 µs** | 5.2× |
+| Write it | 16 µs | **7.6 µs** | 2.1× | 22 µs | **8.1 µs** | 2.7× |
+| Read a hundred messages in Japanese, 36 KB | 202 µs | **74 µs** | 2.7× | 265 µs | **86 µs** | 3.1× |
+| Write them | 64 µs | **19 µs** | 3.3× | 69 µs | **22 µs** | 3.1× |
+
+The JIT was warm: it had compiled everything again with what it learned while the program ran.
+Native AOT has no such second chance, so most numbers are higher there, for both libraries.
 Both libraries stop at 64 levels, so 60 is close to the deepest that either of them takes.
+
+[All numbers](benchmarks/README.md#records) include a thousand orders and objects inside
+objects, which Odinson reads up to 13.7 times faster.
+
+## Close behind simdjson
+
+[simdjson](https://github.com/simdjson/simdjson) is the C++ library that made parsing
+gigabytes of JSON per second famous. This is its own test file: 632 KB from Twitter, of which
+the program wants a small part of each of 100 tweets. Each library fills the same objects.
+
+| | Apple M1 | Intel i7 |
+| --- | ---: | ---: |
+| simdjson in C++, the whole document checked | 213 µs | 326 µs |
+| **Odinson, JIT** | **269 µs** | **386 µs** |
+| **Odinson, Native AOT** | **291 µs** | **424 µs** |
+| System.Text.Json, JIT | 772 µs | 1,148 µs |
+| System.Text.Json, Native AOT | 1,050 µs | 1,590 µs |
+| simdjson on demand, skipped parts not checked | 142 µs | 213 µs |
+
+Why isn't Odinson as fast?
+
+- **Text.** A C# string is UTF-16 and JSON is UTF-8, so Odinson converts every string that you
+  keep. C++ copies the bytes as they are. With the JIT that is about half of the difference
+  on the M1 and most of it on the i7.
+- **The loop.** The rest is how the reading is built. simdjson first lists where everything in
+  the document is, and then picks from the list. Odinson finds its way while it reads, and
+  needs no memory for a list.
+
+The last row is no fair race. On demand, simdjson accepts a document that is broken in a part
+you didn't ask for. Odinson rejects it, as System.Text.Json does. One check only simdjson
+makes, in the first row: that the text you skip is valid UTF-8.
+
+Run it yourself with [`compare-with-simdjson.sh`](benchmarks/compare-with-simdjson.sh).
 
 ## Less garbage
 
@@ -205,43 +249,51 @@ to 12 members each:
 | | System.Text.Json | Odinson | Smaller |
 | --- | ---: | ---: | ---: |
 | 10 types, compiled for speed (`-O3`) | 2,763 KB | **657 KB** | 4.2× |
-| 30 types, compiled for speed | 4,371 KB | **868 KB** | 5.0× |
-| 10 types, compiled for size (`-Oz`) | 1,342 KB | **315 KB** | 4.3× |
-| 30 types, compiled for size | 2,018 KB | **375 KB** | 5.4× |
+| 30 types, compiled for speed | 4,371 KB | **838 KB** | 5.2× |
+| 10 types, compiled for size (`-Oz`) | 1,342 KB | **320 KB** | 4.2× |
+| 30 types, compiled for size | 2,018 KB | **381 KB** | 5.3× |
 
 Without JSON the same program is 52 to 58 KB at `-O3` and 32 to 36 KB at `-Oz`.
 
-Each further type adds about 10 KB at `-O3` and 3 KB at `-Oz`. With System.Text.Json it
+Each further type adds about 9 KB at `-O3` and 3 KB at `-Oz`. With System.Text.Json it
 adds 80 KB and 34 KB.
 
 <details>
 <summary>How these were measured</summary>
 
-- **Versions:** .NET 11.0.1 for Native AOT, [NetWasm](https://github.com/zion-sati/NetWasm)
+- **Versions:** .NET 11.0.1 for the times, [NetWasm](https://github.com/zion-sati/NetWasm)
   0.18.1 for WebAssembly, run in Wasmtime 50.0.1. System.Text.Json is the one that comes
   with each.
 - **Times:** from UTF-8 bytes to the object and from the object to a buffer that is used
-  again. Native AOT on an Apple M1 and an Intel Core i7-7820HQ, both in a Linux virtual
-  machine with nothing else running. The median of six runs, each of which gives its best
-  round. Odinson's runs agree within 7%, and System.Text.Json's within 16%, except two on the M1
-  that took longer: one for writing the tiny event and one for reading an order.
+  again, on an Apple M1 and an Intel Core i7-7820HQ, both in a Linux virtual machine with
+  nothing else running. The median of six runs, each of which gives its best round. How far
+  the runs are apart is [beside all the numbers](benchmarks/README.md#records).
+- **JIT:** .NET's default settings. Each program first ran until the JIT had compiled nothing
+  for half a second, so its last code is measured, optimized with the profile of the run.
+- **Native AOT:** compiled for speed. On the i7 with `IlcInstructionSet=x86-64-v3`, which
+  [lets it use AVX2](docs/usage.md#native-aot-and-trimming). The default for x64 is slower:
+  the file from Twitter takes Odinson 509 µs instead of 424 µs. ARM64 needs no setting.
+- **simdjson:** 5.6.1, compiled with `-O3` for the M1 and for `x86-64-v3`. Both of its modes
+  look for the members in the order of the file, which suits them best.
 - **Records and classes:** the types are positional records, like the example at the top. Only
   the large object and the messages are classes. A message has members that its type doesn't
   have, which both libraries pass over. With plain classes System.Text.Json is faster and allocates
-  less, and Odinson is 1.99 to 9.1 times faster:
+  less, and Odinson is 1.98 to 9.3 times faster:
   [the numbers for classes](benchmarks/README.md#classes-instead-of-records).
 - **Order of properties:** they come in the order of the class, as both libraries write them,
   and Odinson looks for the next one first. When they come in another order, reading the
-  large object takes Odinson about a third longer: 41 µs on the M1 and 77 µs on the i7. That
-  is still 2.5 and 2.7 times faster than System.Text.Json, which hardly minds the order.
+  large object takes Odinson 24 to 36% longer: 34 µs on the M1 and 64 µs on the i7 with the
+  JIT, 39 and 73 µs as Native AOT. That is still 2.0 to 2.8 times faster than System.Text.Json,
+  which hardly minds the order.
 - **Allocations:** what .NET counts for the thread during one operation, the same on both
-  machines. The result alone is what stays in memory when only the object is kept.
+  machines, with the JIT and as Native AOT. The result alone is what stays in memory when
+  only the object is kept.
 - **Size:** uncompressed modules, from `measure-size.sh`. The members are numbers, text,
   dates, GUIDs, enums, lists and a nested record, in a different selection and order for each
   type. If the types were alike, the compiler would merge their code and the numbers would
   look better than your program's.
-- **Compressed size:** with Brotli 11, 131 KB against 300 KB for 10 types compiled for speed
-  and 143 KB against 336 KB for 30, and 104 KB against 246 KB and 111 KB against 277 KB
+- **Compressed size:** with Brotli 11, 133 KB against 300 KB for 10 types compiled for speed
+  and 144 KB against 336 KB for 30, and 105 KB against 246 KB and 112 KB against 277 KB
   compiled for size. System.Text.Json repeats much of its code for each type, which
   compresses well.
 - Both versions of each program do the same work and print the same results.
