@@ -63,9 +63,12 @@ internal static class WideText
             {
                 Vector128<ushort> units = Join(bytes);
                 int count = BitOperations.TrailingZeroCount(~right.ExtractMostSignificantBits()) / 3;
-                count = BitOperations.TrailingZeroCount(Wrong(units).ExtractMostSignificantBits() | 1u << count);
-                if (count == 0)
+                uint ends = Wrong(units).ExtractMostSignificantBits() | 1u << count;
+
+                // Not by comparing the count with 0: .NET 10 and 11 get that wrong on x64 processors without BMI1 and in Native AOT.
+                if ((ends & 1) != 0)
                     break;
+                count = BitOperations.TrailingZeroCount(ends);
                 units.StoreUnsafe(ref target, (nuint)written);
                 read += 3 * count;
                 written += count;
