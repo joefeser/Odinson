@@ -940,6 +940,44 @@ write them to a log.
 In a long array or in JSON lines, the values before the wrong one have already reached you,
 and the position counts from the start of the stream.
 
+### Without exceptions
+
+An exception can take longer than reading the whole document. If wrong JSON is nothing unusual for
+you, as with input from strangers, `TryFromJson` says so with its result:
+
+```csharp
+using Odinson;
+
+ReadOnlySpan<byte> json = "{\"Sku\":\"a\",\"Quantity\":\"two\"}"u8;
+
+if (Line.TryFromJson(json, out Line? line, out JsonError error, out int bytePosition))
+    Console.WriteLine($"{line?.Quantity} of {line?.Sku}");
+else
+    Console.WriteLine($"{error} at byte {bytePosition}");
+
+[Json]
+public partial record Line(string Sku, int Quantity);
+```
+
+```text
+InvalidNumber at byte 22
+```
+
+- It accepts what `FromJson` accepts. After an error the value is the default, and never one
+  that was read in part.
+- The document `null` is a class with the value null, so the result is true. For a struct it
+  is an error.
+- `bytePosition` counts from the first byte of the document. It isn't the column of a line.
+- There is a shorter one without the last two arguments.
+- An exception of [your own converter](#your-own-formats) is `ConverterFailed` if it is a
+  `JsonException`. Any other one reaches you, as it is a mistake in the program.
+- It is an extension member, so the file needs `using Odinson;`, and the call needs C# 14, which
+  is what .NET 10 has. With C# 13, write `JsonExtensions.TryFromJson(json, out Line? line)`.
+
+[Every kind of error](reference.md#jsonerror)
+
+### All exceptions
+
 | When | Exception |
 | --- | --- |
 | Reading JSON that is wrong or doesn't fit the type | `JsonException` |

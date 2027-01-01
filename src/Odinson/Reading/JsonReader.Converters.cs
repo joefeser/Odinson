@@ -177,7 +177,7 @@ public ref partial struct JsonReader
     public void EndConverter(JsonConverterCall call)
     {
         if (!Failed && (_position == call.Position || _depth != _floor))
-            Fail(ReadWrong(), call.Position);
+            Fail(JsonError.ConverterFailed, ReadWrong(), call.Position);
         _floor = call.Floor;
     }
 
@@ -191,8 +191,11 @@ public ref partial struct JsonReader
     {
         // An exception that got no text has one that says nothing.
         bool saysWhy = error.Message != new JsonException().Message;
-        Fail(new JsonFault(saysWhy ? error.Message : "The converter can't use this value.", error), call.Position);
+        Fail(JsonError.ConverterFailed, new JsonFault(saysWhy ? error.Message : "The converter can't use this value.", error), call.Position);
     }
+
+    // Stops here because of an exception that no converter's call has caught, unless the reader has thrown it for an error of its own.
+    internal void FailThrown() => Fail(JsonError.ConverterFailed);
 
     // The methods for generated code leave a fraction or an exponent for the next call to stop at. A converter would see
     // the digits before it as the value.
@@ -216,7 +219,7 @@ public ref partial struct JsonReader
     {
         if (_depth > _floor)
             return;
-        Fail(ReadWrong(), _position);
+        Fail(JsonError.ConverterFailed, ReadWrong(), _position);
         ThrowIfFailed();
     }
 }

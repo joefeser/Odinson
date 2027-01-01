@@ -45,7 +45,7 @@ internal static class JsonErrors
         JsonError.NumberOutOfRange => "The number does not fit the type.",
         JsonError.InvalidValue => "The string does not have the form that the type needs.",
         JsonError.UnknownMember => "The type has no member of this name.",
-        JsonError.Other => fault!.Message,
+        JsonError.MissingMember or JsonError.InvalidDerivedType or JsonError.ConverterFailed => fault!.Message,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, null),
     };
 }

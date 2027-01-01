@@ -151,6 +151,9 @@ at a time and hold no more than that. `WriteJsonArrayAsync` and `WriteJsonLinesA
 elements while they come. Only waiting for bytes is asynchronous, so there is one parser
 for each type, not two.
 
+**Wrong JSON without exceptions.** [`TryFromJson`](docs/usage.md#without-exceptions) says with
+its result whether it worked, and if you like also what is wrong and at which byte.
+
 **The attributes you know.** `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonInclude]`,
 `[JsonRequired]`, `[JsonConstructor]`, `[JsonPropertyOrder]`, `[JsonNumberHandling]`,
 `[JsonUnmappedMemberHandling]` and [the others](docs/reference.md#the-attribute) from

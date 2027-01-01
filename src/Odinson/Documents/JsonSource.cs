@@ -23,6 +23,33 @@ public static class JsonSource
         return value;
     }
 
+    // The same, but an error is a result and not an exception. Without one the position is 0.
+    internal static bool TryRead<T>(ReadOnlySpan<byte> utf8Json, out T? value, out JsonError error, out int bytePosition)
+        where T : IJson<T>
+    {
+        var reader = new JsonReader(utf8Json);
+        try
+        {
+            value = ReadValue<T>(ref reader);
+            reader.ExpectEnd();
+        }
+        catch (JsonException)
+        {
+            // The methods that converters call throw, and so do converters.
+            reader.FailThrown();
+            value = default;
+        }
+
+        error = reader.Error;
+        bytePosition = reader.ErrorPosition;
+        if (error == JsonError.None)
+            return true;
+
+        // After an error the value holds what was never there.
+        value = default;
+        return false;
+    }
+
     /// <summary>Reads a document. Several segments are copied together first.</summary>
     public static T? Read<T>(in ReadOnlySequence<byte> utf8Json)
         where T : IJson<T>

@@ -163,6 +163,23 @@ public sealed class DiagnosticTests
         static string CodeOf(string source) => new Compiled(source).Result.GeneratedSources.Single().SourceText.ToString();
     }
 
+    // The library has members that need C# 14. A program that doesn't use them must not notice.
+    [Fact]
+    public void AProjectOnCSharp13Compiles()
+    {
+        const string Source = """
+            using Odinson;
+            byte[] json = "{\"B\":1}"u8.ToArray();
+            A? a = A.FromJson(json);
+            bool isRead = JsonExtensions.TryFromJson(json, out A? same);
+            return isRead && a!.ToJson() == same!.ToJson() ? 0 : 1;
+            [Json] public partial class A { public int B { get; set; } }
+            """;
+        var compiled = new Compiled(Source, LanguageVersion.CSharp13);
+        Assert.Empty(compiled.Problems);
+        Assert.Equal(0, compiled.Load().EntryPoint!.Invoke(null, [Array.Empty<string>()]));
+    }
+
     [Fact]
     public void AnOldLanguageVersionSaysSo() =>
         Assert.Equal(["ODIN010 Odinson needs C# 13 or later"], new Compiled("[Json] partial class A;", LanguageVersion.CSharp12).Diagnostics);

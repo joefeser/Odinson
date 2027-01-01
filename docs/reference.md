@@ -47,6 +47,8 @@ is an error.
 | `Order? FromJson(in ReadOnlySequence<byte> utf8Json)` | UTF-8 bytes in several pieces |
 | `Order? FromJson(string json)` | Text |
 | `Order? FromJson(Stream utf8Json)` | A stream, to its end |
+| `bool TryFromJson(ReadOnlySpan<byte> utf8Json, out Order? value)` | UTF-8 bytes. `false` if the JSON is wrong, in place of an exception |
+| `bool TryFromJson(ReadOnlySpan<byte> utf8Json, out Order? value, out JsonError error, out int bytePosition)` | The same, and says [what is wrong](#jsonerror) and where |
 | `Order?[]? FromJsonArray(ReadOnlySpan<byte> utf8Json)` | An array of values |
 | `ValueTask<Order?> FromJsonAsync(Stream utf8Json, CancellationToken cancellationToken = default)` | A stream, to its end |
 | `ValueTask<Order?> FromJsonAsync(PipeReader utf8Json, CancellationToken cancellationToken = default)` | A pipe, to its end |
@@ -54,6 +56,32 @@ is an error.
 | `IAsyncEnumerable<Order?> FromJsonLinesAsync(Stream utf8Json, CancellationToken cancellationToken = default)` | JSON lines, one value at a time |
 
 A stream may begin with a byte order mark. No method closes the stream or completes the pipe.
+
+`TryFromJson` is an extension member. It needs `using Odinson;` and C# 14. With C# 13, call
+`JsonExtensions.TryFromJson`, which takes the same arguments.
+
+## JsonError
+
+What [`TryFromJson`](usage.md#without-exceptions) found. The numbers stay as they are. Later
+versions may add values, so give a `switch` a default case.
+
+| Value | Number | Meaning |
+| --- | ---: | --- |
+| `None` | 0 | There was no error |
+| `UnexpectedEnd` | 1 | The JSON ends too early |
+| `UnexpectedByte` | 2 | Something else is here than the type expects, such as a fraction for an `int` or `null` for a struct |
+| `DataAfterValue` | 3 | There is more data after the JSON value |
+| `TooDeep` | 4 | The JSON is nested more than 64 levels deep |
+| `ControlCharacterInString` | 5 | A control character in a string is not escaped |
+| `InvalidEscape` | 6 | An escape in a string is wrong |
+| `InvalidText` | 7 | A string has invalid UTF-8 or half of a surrogate pair |
+| `InvalidNumber` | 8 | This is not a number of the expected kind |
+| `NumberOutOfRange` | 9 | The number does not fit the type |
+| `InvalidValue` | 10 | The string does not have the form that the type needs, such as a date |
+| `UnknownMember` | 11 | The type has no member of this name, and its attribute says that this is an error |
+| `MissingMember` | 12 | The object lacks required members |
+| `InvalidDerivedType` | 13 | The object doesn't say which derived type it is, says it twice, or says one that isn't listed |
+| `ConverterFailed` | 14 | A converter can't use the value, or read too much or not enough. The place is the value, or behind it if the exception came from other JSON that the converter read |
 
 ## Methods to write
 
