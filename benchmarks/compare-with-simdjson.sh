@@ -14,6 +14,15 @@ if [[ -z "${SIMDJSON:-}" ]]; then
   for file in singleheader/simdjson.h singleheader/simdjson.cpp jsonexamples/twitter.json; do
     curl -fsSL "https://raw.githubusercontent.com/simdjson/simdjson/$version/$file" -o "$work/$(basename "$file")"
   done
+
+  # Nothing is compiled or read that isn't what this version had when the script was written.
+  hash=(sha256sum)
+  command -v sha256sum > /dev/null || hash=(shasum -a 256)
+  (cd "$work" && "${hash[@]}" -c - >&2) <<'HASHES'
+25a27e4e56907ce7a2dc13ad2a8d63a0bf25f2c45b863d570df7d2316de44e19  simdjson.h
+0f45413c427dea646e85b4bf51e57afd21d076a1549f3fda016565e2e3b9c528  simdjson.cpp
+30721e496a8d73cfc50658923c34eb2c0fbe15ee6835005e43ee624d8dedf200  twitter.json
+HASHES
 fi
 
 # On x64 all of them for processors with AVX2. Native AOT leaves it out otherwise, and simdjson's on-demand mode too.
