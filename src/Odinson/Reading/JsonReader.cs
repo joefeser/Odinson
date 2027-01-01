@@ -276,17 +276,24 @@ public ref partial struct JsonReader
     /// <summary>Reads the next member's name and its colon, from a value's end. False at the object's end.</summary>
     /// <remarks>Members whose names the filter does not let pass are passed over.</remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool NextName(ulong filter)
     {
         // Small objects end here.
-        if ((uint)_position < (uint)_json.Length && _json[_position] == '}')
+        int position = _position;
+        if ((uint)position < (uint)_json.Length && _json[position] == '}')
         {
-            _position++;
+            _position = position + 1;
             _depth--;
             return false;
         }
 
+        return FindNextName(filter);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool FindNextName(ulong filter)
+    {
         if (!TryReadNextName(_position))
         {
             if (!NextMember())
