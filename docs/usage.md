@@ -1078,3 +1078,15 @@ dotnet publish -c Release
 
 It works the same for WebAssembly. [samples/WebAssembly](../samples/WebAssembly) builds with
 [NetWasm](https://github.com/zion-sati/NetWasm).
+
+On x64, Native AOT compiles for processors without AVX2 unless you say otherwise, so that the
+program starts on old ones too. If yours only has to run on processors from about 2013 on,
+this lets Odinson and .NET itself use AVX2:
+
+```
+dotnet publish -c Release -p:IlcInstructionSet=x86-64-v3
+```
+
+If you only publish for x64, it can go into the project file as
+`<IlcInstructionSet>x86-64-v3</IlcInstructionSet>`. Such a program doesn't start on a processor
+without them. ARM64 needs no setting, and without Native AOT, .NET uses what the processor has.
