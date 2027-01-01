@@ -19,10 +19,10 @@ internal static class Judge
         Assert.True(expected == actual, $"{Encoding.Latin1.GetString(json)}\nexpected {expected}\nactual   {actual}");
     }
 
-    public static void Write<T>(T value)
+    public static void Write<T>(T value, JsonSerializerOptions? options = null)
         where T : IJson<T>
     {
-        string expected = JsonSerializer.Serialize(value);
+        string expected = JsonSerializer.Serialize(value, options);
         Assert.Equal(expected, JsonTarget.ToText(value));
 
         // A buffer of every length: only the full one is enough, and nothing is written past its end.

@@ -153,9 +153,9 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         }
         else
         {
-            // The setter is the user's code, which must not see a value that was never there.
+            // The setter is the user's code, which must not see a value that was never there, such as 1 for 1.5.
             code.Line($"{member.Value.TypeName} {_variables.Value(member)} = {value};");
-            code.Line(Failed);
+            code.Line("if (!reader.EndMember())");
             code.Line($"    {Nothing}");
             code.Line(Assign(member, _variables.Value(member)));
         }

@@ -14,6 +14,9 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
 {
     private readonly List<DiagnosticModel> _diagnostics = [];
 
+    // The [Json] types in the members that are written.
+    private readonly HashSet<ITypeSymbol> _contained = new(SymbolEqualityComparer.Default);
+
     public GenerationResult Read(INamedTypeSymbol type)
     {
         CheckType(type);
@@ -35,6 +38,7 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             { IsRefLikeType: true } => "it is a ref struct",
             { IsFileLocal: true } => "it is local to its file",
             _ when Outward(type).Any(static level => level.IsGenericType) => "it is generic, or inside a generic type",
+            _ when ValueClassifier.IsCollection(type) => "it is a collection",
             _ => null,
         };
         if (reason is not null)
@@ -60,6 +64,8 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             Report(Diagnostics.NoConstructor, type, type.Name);
 
         var settings = new JsonSettings(type);
+        if (settings.ReferenceHandler is not (CycleReader.Unspecified or CycleReader.IgnoreCycles))
+            Report(Diagnostics.UnsupportedReferenceHandler, type, type.Name);
         var members = new List<(int Order, MemberModel Member)>();
         var unread = new List<string>();
         var extra = new ExtraMemberReader(attributes);
@@ -96,6 +102,8 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (derived.Problem is { } trouble)
             Report(Diagnostics.UnusableDerivedTypes, type, type.Name, trouble);
 
+        ReportMix(type, settings.ReferenceHandler, _contained.Concat(derived.JsonTypes));
+
         INamedTypeSymbol[] listedBases = [.. Bases(type).Where(level => ValueClassifier.HasJsonAttribute(level) && DerivedTypesReader.IsListed(level) && ShowsInternals(level))];
         return new TypeModel(SymbolNames.Of(type), $"{FileName(type)}.Json.g.cs", type.IsValueType)
         {
@@ -112,7 +120,15 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
             HidesListedWriting = listedBases.Length > 0,
             HidesListedReading = listedBases.Any(static level => !level.IsAbstract),
             HidesBaseMethods = Bases(type).Any(ValueClassifier.HasJsonAttribute),
+            IgnoresCycles = settings.ReferenceHandler == CycleReader.IgnoreCycles && members.Any(static item => item.Member is { Value.CanHoldObjects: true, Write: not WriteMode.Never }),
         };
+    }
+
+    private void ReportMix(INamedTypeSymbol type, int handler, IEnumerable<ITypeSymbol> contained)
+    {
+        var cycles = new CycleReader(compilation, handler, cancellation);
+        foreach (string other in contained.Where(other => !cycles.Fits(other)).Select(static other => other.Name).Distinct().OrderBy(static name => name, StringComparer.Ordinal))
+            Report(Diagnostics.MixedReferenceHandling, type, type.Name, other);
     }
 
     // Whether what is internal in the type can be used in this compilation.
@@ -134,15 +150,18 @@ internal sealed class TypeReader(Compilation compilation, CancellationToken canc
         if (condition == JsonIgnoreConditions.Always)
             return null;
         var converters = new ConverterReader(compilation, type);
-        if (new ValueClassifier(converters, settings.UseStringEnumConverter).Classify(found.Type, found.Attributes) is not { } classified)
+        var classifier = new ValueClassifier(converters, settings.UseStringEnumConverter);
+        if (classifier.Classify(found.Type, found.Attributes) is not { } classified)
         {
             if (converters.Problem is { } problem)
                 Report(Diagnostics.UnusableConverter, found.Symbol, shown, problem.Converter, problem.Reason);
             else
-                Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString());
+                Report(Diagnostics.UnsupportedMember, found.Symbol, shown, found.Type.ToDisplayString(), UnsupportedTypeAdvice.For(classifier.Unsupported ?? found.Type, compilation.Assembly));
             return null;
         }
 
+        if (JsonIgnoreConditions.IsWritten(found.Attributes))
+            _contained.UnionWith(classifier.JsonTypes);
         if (NumberHandling.Apply(classified, found.Attributes, typeAttributes) is not { } value)
         {
             Report(Diagnostics.NoNumbers, found.Symbol, shown);

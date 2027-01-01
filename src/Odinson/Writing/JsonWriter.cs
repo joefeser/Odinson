@@ -35,14 +35,20 @@ public ref struct JsonWriter
     // For JsonWriteError.Other only.
     private Exception? _other;
 
-    // Whether the next value of a converter follows another one.
-    private bool _isCommaDue;
+    // Only converters need it, as generated code puts its names and commas itself.
+    private Due _due;
+
+    // Only for types that ignore cycles.
+    private OpenObjects _open;
 
     // How deep the converter that writes now was called. Only one value belongs there.
     private int _floor;
 
+    // One bit for each level: whether it is an object that a converter opened and has not closed yet.
+    private ulong _objects;
+
     /// <summary>Writes to an output that grows.</summary>
-    public JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
+    internal JsonWriter(IBufferWriter<byte> output) => _output = output ?? throw new ArgumentNullException(nameof(output));
 
     // Starts in the buffer, so that a small document needs no call through the interface. Belongs together with End(PooledOutput).
     internal JsonWriter(PooledOutput output)
@@ -53,24 +59,28 @@ public ref struct JsonWriter
         : this(output) => _depth = depth;
 
     /// <summary>Writes into a buffer that does not grow.</summary>
-    public JsonWriter(Span<byte> destination) => _buffer = destination;
+    internal JsonWriter(Span<byte> destination) => _buffer = destination;
 
     /// <summary>Writes the start of an object.</summary>
     public void WriteStartObject() => WriteStart((byte)'{');
 
     /// <summary>Writes the end of an object.</summary>
-    public void WriteEndObject() => PutEnd((byte)'}');
+    public void WriteEndObject() => WriteEnd((byte)'}');
 
     /// <summary>Writes the start of an array.</summary>
     public void WriteStartArray() => WriteStart((byte)'[');
 
     /// <summary>Writes the end of an array.</summary>
-    public void WriteEndArray() => PutEnd((byte)']');
+    public void WriteEndArray() => WriteEnd((byte)']');
 
     /// <summary>Writes a member's name. Its value comes next.</summary>
     public void WritePropertyName(scoped ReadOnlySpan<char> name)
     {
-        BeginValue();
+        // Nothing is due where the last name has no value yet.
+        if (_due == Due.Nothing || !IsInObject)
+            Fail(WroteWrong());
+        if (_due == Due.Comma)
+            PutRaw(","u8);
         PutString(name);
         PutRaw(":"u8);
     }
@@ -83,7 +93,7 @@ public ref struct JsonWriter
             PutRaw("null"u8);
         else
             PutString(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes a string.</summary>
@@ -91,7 +101,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutString(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes a number.</summary>
@@ -99,7 +109,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutSigned(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes a number.</summary>
@@ -107,7 +117,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutUnsigned(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes a number. NaN and infinity are errors.</summary>
@@ -115,7 +125,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutDouble(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes a number. NaN and infinity are errors.</summary>
@@ -123,7 +133,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutSingle(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes a number.</summary>
@@ -131,7 +141,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutDecimal(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes true or false.</summary>
@@ -139,23 +149,18 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutBoolean(value);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Writes null.</summary>
-    public void WriteNull()
-    {
-        BeginValue();
-        PutRaw("null"u8);
-        _isCommaDue = true;
-    }
+    public void WriteNull() => AddNull();
 
     /// <summary>Writes a value of a type with [Json], or null.</summary>
     public void WriteValue<T>(T? value)
         where T : IJson<T>
     {
         if (value is null)
-            WriteNull();
+            AddNull();
         else
             value.WriteJson(ref this);
     }
@@ -174,8 +179,11 @@ public ref struct JsonWriter
     public void EndConverter(JsonConverterCall call)
     {
         // A comma is due after a whole value only.
-        if (_depth != _floor || !_isCommaDue)
+        if (_depth != _floor || _due != Due.Comma)
             Fail(WroteWrong());
+
+        // The objects around the value are closed after an error too.
+        _depth = _floor;
         _floor = call.Floor;
     }
 
@@ -183,7 +191,7 @@ public ref struct JsonWriter
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutRaw(scoped ReadOnlySpan<byte> json)
     {
-        _isCommaDue = false;
+        _due = Due.Nothing;
         if (!Reserve(json.Length))
             return;
         json.CopyTo(_buffer[_position..]);
@@ -210,13 +218,42 @@ public ref struct JsonWriter
         return true;
     }
 
+    /// <summary>Puts the start of this object or collection, or null if it contains itself. False then, and after an error:
+    /// its content must not be written. Its end is for <see cref="PutEndOfOpen"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool PutStartUnlessOpen(byte open, object value)
+    {
+        if (_open.Contain(value))
+        {
+            AddNull();
+            return false;
+        }
+
+        if (!PutStart(open))
+            return false;
+        _open.Add(value, _depth);
+        return true;
+    }
+
+    /// <summary>Whether this object or collection contains the value that is written now.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public readonly bool IsOpen(object value) => _open.Contain(value);
+
+    /// <summary>Puts the end of an object or array that began with <see cref="PutStartUnlessOpen"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void PutEndOfOpen(byte close)
+    {
+        _open.Remove(_depth);
+        PutEnd(close);
+    }
+
     /// <summary>Puts the end of an object or array.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public void PutEnd(byte close)
     {
         _depth--;
         PutByte(close);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     /// <summary>Puts a string.</summary>
@@ -331,8 +368,7 @@ public ref struct JsonWriter
     public void PutBoolean(bool value) => PutRaw(value ? "true"u8 : "false"u8);
 
     /// <summary>Hands the rest to the output. Throws if there was an error.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public void End()
+    internal void End()
     {
         if (_error != JsonWriteError.None)
             JsonWriteErrors.Throw(_error, _other);
@@ -351,8 +387,7 @@ public ref struct JsonWriter
     }
 
     /// <summary>The number of bytes written into a buffer that does not grow. False if it was too small.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public readonly bool TryEnd(out int bytesWritten)
+    internal readonly bool TryEnd(out int bytesWritten)
     {
         bytesWritten = _position;
         if (_error is not (JsonWriteError.None or JsonWriteError.BufferTooSmall))
@@ -396,6 +431,38 @@ public ref struct JsonWriter
     {
         if (!PutStart(open) && ++_depth > MaxDepth)
             JsonWriteErrors.Throw(JsonWriteError.TooDeep);
+        if (open != '{')
+            return;
+        _objects |= Level;
+        _due = Due.Name;
+    }
+
+    // A converter can only close what it opened.
+    private void WriteEnd(byte close)
+    {
+        if (_depth == _floor)
+        {
+            Fail(WroteWrong());
+            return;
+        }
+
+        // In an object nothing is due only after a name.
+        if (IsInObject != (close == '}') || (close == '}' && _due == Due.Nothing))
+            Fail(WroteWrong());
+        _objects &= ~Level;
+        PutEnd(close);
+    }
+
+    // The bit of the innermost level.
+    private readonly ulong Level => 1UL << (_depth - 1);
+
+    private readonly bool IsInObject => _depth > _floor && (_objects & Level) != 0;
+
+    private void AddNull()
+    {
+        BeginValue();
+        PutRaw("null"u8);
+        _due = Due.Comma;
     }
 
     // A value that is JSON already.
@@ -403,7 +470,7 @@ public ref struct JsonWriter
     {
         BeginValue();
         PutRaw(json);
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     // A string from its UTF-8, which may be wrong.
@@ -425,20 +492,21 @@ public ref struct JsonWriter
             Fail(new JsonException("A JsonAny holds text that is not valid UTF-8 or half of a surrogate pair."));
         }
 
-        _isCommaDue = true;
+        _due = Due.Comma;
     }
 
     private void BeginValue()
     {
-        if (_isCommaDue)
+        if (_due != Due.Nothing)
             Separate();
     }
 
-    // Only converters need it, as generated code puts its commas itself. Inlined, it would slow every start of an object.
+    // A converter's second value, or one without a name in its object, is an error. Inlined, it would slow every start of an
+    // object.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void Separate()
     {
-        if (_depth == _floor)
+        if (_depth == _floor || IsInObject)
             Fail(WroteWrong());
         else
             PutRaw(","u8);
@@ -448,7 +516,7 @@ public ref struct JsonWriter
     {
         if (Reserve(1))
             _buffer[_position++] = value;
-        _isCommaDue = false;
+        _due = Due.Nothing;
     }
 
     private bool Reserve(int length) => _buffer.Length - _position >= length || Grow(length);
@@ -498,5 +566,15 @@ public ref struct JsonWriter
             _error = error;
         _buffer = default;
         _position = 0;
+    }
+
+    // What must come before the next value.
+    private enum Due : byte
+    {
+        Nothing,
+
+        // And in an object a name after it.
+        Comma,
+        Name,
     }
 }

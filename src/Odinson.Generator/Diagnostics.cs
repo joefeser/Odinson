@@ -13,7 +13,7 @@ internal static class Diagnostics
         "'{0}' can't have [Json]: {1}");
 
     public static readonly DiagnosticDescriptor UnsupportedMember = Error("ODIN003", "The member's type is not supported",
-        "The type '{1}' of '{0}' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].");
+        "The type '{1}' of '{0}' is not supported. {2}");
 
     public static readonly DiagnosticDescriptor UnsupportedAttribute = Error("ODIN004", "The attribute is not supported",
         "[{1}] on '{0}' is not supported yet");
@@ -51,10 +51,17 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor UnusableDerivedTypes = Error("ODIN015", "The derived types can't be used",
         "The derived types of '{0}' can't be used: {1}");
 
+    public static readonly DiagnosticDescriptor MixedReferenceHandling = Error("ODIN016", "The types handle references differently",
+        "'{0}' contains '{1}', but only one of them has ReferenceHandler = IgnoreCycles in [Json]. It must be on both, or on neither.");
+
+    public static readonly DiagnosticDescriptor UnsupportedReferenceHandler = Error("ODIN017", "The reference handler is not supported",
+        "'{0}' can't use this ReferenceHandler. Odinson supports IgnoreCycles only. For Preserve, use System.Text.Json.");
+
     private static readonly Dictionary<string, DiagnosticDescriptor> ById = new[]
     {
         NotPartial, UnsupportedType, UnsupportedMember, UnsupportedAttribute, NoConstructor, UnboundParameter, SameName, NotAccessible, NotFilled, OldLanguage,
         RequiredIsIgnored, UnusableConverter, NoNumbers, UnusableExtraMembers, UnusableDerivedTypes,
+        MixedReferenceHandling, UnsupportedReferenceHandler,
     }.ToDictionary(static descriptor => descriptor.Id);
 
     public static DiagnosticDescriptor Find(string id) => ById[id];

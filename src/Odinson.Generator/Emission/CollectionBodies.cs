@@ -4,7 +4,7 @@ using Odinson.Generator.Model;
 namespace Odinson.Generator.Emission;
 
 // Writes what the methods for collections do.
-internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, ValueWriteEmitter writes) : IValueBodies
+internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, ValueWriteEmitter writes, bool ignoresCycles) : IValueBodies
 {
     private const string Generic = "global::System.Collections.Generic";
 
@@ -49,7 +49,8 @@ internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, 
     public void EmitWrite(ValueModel collection)
     {
         bool isDictionary = collection.Kind == ValueKind.Dictionary;
-        code.Line($"if (!writer.PutStart((byte)'{(isDictionary ? '{' : '[')}'))");
+        var nesting = new NestingCalls(ignoresCycles && collection.CanHoldObjects);
+        code.Line($"if (!{nesting.Start(isDictionary ? '{' : '[', "values")})");
         code.Line("    return;");
         code.Line("bool isFirst = true;");
         code.Open("foreach (var item in values)");
@@ -68,7 +69,7 @@ internal sealed class CollectionBodies(CodeWriter code, ValueReadEmitter reads, 
 
         code.Close();
         code.Line();
-        code.Line($"writer.PutEnd((byte)'{(isDictionary ? '}' : ']')}');");
+        code.Line($"{nesting.End(isDictionary ? '}' : ']')};");
     }
 
     private void EmitKey(ValueModel key)

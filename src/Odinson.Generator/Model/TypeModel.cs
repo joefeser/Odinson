@@ -37,6 +37,9 @@ internal sealed record TypeModel(string TypeName, string FileName, bool IsValueT
     // The same for reading, which an abstract type can't do.
     public bool HidesListedReading { get; init; }
 
+    // An object that contains itself is null there. Its objects and collections are only looked at if that can happen.
+    public bool IgnoresCycles { get; init; }
+
     // Whether a base type is a [Json] type too, whose methods this one hides.
     public bool HidesBaseMethods { get; init; }
 }

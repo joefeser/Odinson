@@ -198,6 +198,54 @@ public sealed class ConverterTests
     public void AConverterWritesExactlyOneValue(FaultyWrite fault) =>
         Assert.Equal("The converter wrote too much or not enough.", Assert.Throws<JsonException>(() => new FaultyWriter(fault, 1).ToJson()).Message);
 
+    // Every sequence of up to five calls: what System.Text.Json's writer accepts as one value is the member's value, and
+    // everything else is an error.
+    [Fact]
+    public void AConverterCannotDamageTheDocument()
+    {
+        for (int length = 0, count = 1; length <= 5; length++, count *= WriterCalls.Kinds)
+        {
+            for (int number = 0; number < count; number++)
+            {
+                var calls = new WriterCalls(number, length);
+                string? value = calls.Reference();
+                if (value is null)
+                    Assert.Equal("The converter wrote too much or not enough.", Assert.Throws<JsonException>(() => new Caller(1, calls, 2).ToJson()).Message);
+                else
+                    Assert.Equal($$"""{"Before":1,"Calls":{{value}},"After":2}""", new Caller(1, calls, 2).ToJson());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(1)]
+    [InlineData(-1)]
+    [InlineData(-3)]
+    public void AConverterCannotDamageTheObjectsThatAreOpen(int levels) =>
+        Assert.Equal("The converter wrote too much or not enough.", Assert.Throws<JsonException>(() => new Unbalanced { Inner = new Unbalanced { Levels = levels } }.ToJson()).Message);
+
+    [Theory]
+    [InlineData("truex")]
+    [InlineData("nullx")]
+    [InlineData("1x")]
+    [InlineData("1.5x")]
+    [InlineData("1.5.5")]
+    public void AConverterDoesNotSeeAValueThatIsCutOutOfSomethingElse(string json)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        Assert.Throws<JsonException>(() =>
+        {
+            var reader = new JsonReader(bytes);
+            _ = json[0] switch
+            {
+                't' => reader.GetBoolean() ? 1 : 0,
+                'n' => reader.TryGetNull() ? 1 : 0,
+                _ => json.Contains('.') ? reader.GetDouble() : reader.GetInt32(),
+            };
+        });
+    }
+
     [Fact]
     public void ValuesThatContainEachOtherEnd()
     {
@@ -220,6 +268,107 @@ public enum FaultyWrite
     Half,
     NameOnly,
     EndOnly,
+}
+
+// Up to five calls of a writer's methods, one for each digit of the number.
+[JsonConverter(typeof(WriterCallsConverter))]
+public readonly record struct WriterCalls(int Number, int Length)
+{
+    public const int Kinds = 9;
+
+    public static readonly ConvertedRecord Typed = new(1, new Money(3, "C"));
+    public static readonly JsonAny Text = JsonAny.FromJson("\"t\"");
+    public static readonly JsonAny Members = JsonAny.FromJson("""{"a":{"b":1,"c":[1,2]},"d":null}""");
+
+    public IEnumerable<int> Calls()
+    {
+        for (int i = 0, rest = Number; i < Length; i++, rest /= Kinds)
+            yield return rest % Kinds;
+    }
+
+    // Null if the calls don't write one whole value.
+    public string? Reference()
+    {
+        using var output = new MemoryStream();
+        using var writer = new Utf8JsonWriter(output);
+        try
+        {
+            foreach (int call in Calls())
+            {
+                switch (call)
+                {
+                    case 0: writer.WriteStartObject(); break;
+                    case 1: writer.WriteEndObject(); break;
+                    case 2: writer.WriteStartArray(); break;
+                    case 3: writer.WriteEndArray(); break;
+                    case 4: writer.WritePropertyName("a"); break;
+                    case 5: writer.WriteNumberValue(1); break;
+                    case 6: writer.WriteRawValue(Typed.ToJson()); break;
+                    case 7: writer.WriteRawValue(Text.ToJson()); break;
+                    default: writer.WriteRawValue(Members.ToJson()); break;
+                }
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+
+        writer.Flush();
+        return writer.CurrentDepth == 0 && output.Length > 0 ? Encoding.UTF8.GetString(output.ToArray()) : null;
+    }
+}
+
+public static class WriterCallsConverter
+{
+    public static WriterCalls Read(ref JsonReader reader) => throw new NotSupportedException();
+
+    public static void Write(ref JsonWriter writer, WriterCalls value)
+    {
+        foreach (int call in value.Calls())
+        {
+            switch (call)
+            {
+                case 0: writer.WriteStartObject(); break;
+                case 1: writer.WriteEndObject(); break;
+                case 2: writer.WriteStartArray(); break;
+                case 3: writer.WriteEndArray(); break;
+                case 4: writer.WritePropertyName("a"); break;
+                case 5: writer.WriteNumber(1); break;
+                case 6: WriterCalls.Typed.WriteJson(ref writer); break;
+                case 7: WriterCalls.Text.WriteJson(ref writer); break;
+                default: WriterCalls.Members.WriteJson(ref writer); break;
+            }
+        }
+    }
+}
+
+[Json]
+public partial record Caller(int Before, WriterCalls Calls, int After);
+
+[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]
+public partial class Unbalanced
+{
+    [JsonConverter(typeof(LevelsConverter))]
+    public int Levels { get; set; }
+
+    public Unbalanced? Inner { get; set; }
+
+    private static class LevelsConverter
+    {
+        public static int Read(ref JsonReader reader) => reader.GetInt32();
+
+        // Opens arrays without closing them, or closes some that it didn't open.
+        public static void Write(ref JsonWriter writer, int value)
+        {
+            if (value == 0)
+                writer.WriteNull();
+            for (int i = 0; i < value; i++)
+                writer.WriteStartArray();
+            for (int i = 0; i > value; i--)
+                writer.WriteEndArray();
+        }
+    }
 }
 
 internal delegate void Use(ref JsonReader reader);

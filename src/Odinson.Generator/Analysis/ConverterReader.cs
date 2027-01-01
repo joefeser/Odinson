@@ -97,5 +97,6 @@ internal sealed class ConverterReader(Compilation compilation, INamedTypeSymbol 
         new(ValueKind.Converted, SymbolNames.Of(type), $"{type.Name}With{converter.Name}", CanBeNull: !type.IsValueType || type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
         {
             Converter = SymbolNames.Of(converter),
+            CanHoldObjects = true,
         };
 }

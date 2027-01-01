@@ -60,26 +60,251 @@ True
 | `DefaultIgnoreCondition` | `[JsonIgnore(Condition = …)]` on the members |
 | `UnmappedMemberHandling` | `[JsonUnmappedMemberHandling]` on the type |
 | `IncludeFields` | `[JsonInclude]` on the fields |
-| `PropertyNameCaseInsensitive`, `WriteIndented`, `AllowTrailingCommas`, `ReadCommentHandling`, `Encoder`, `ReferenceHandler` | Not there. Stay with System.Text.Json where you need them |
-| `JsonSerializerDefaults.Web`, which ASP.NET Core uses | `CamelCase` naming. Names are still compared exactly, and a number in a string is an error |
+| `NumberHandling` | [`[JsonNumberHandling]`](usage.md#numbers-in-strings) on the type or the member |
+| `AllowTrailingCommas`, `ReadCommentHandling` | Not there. [Clean the text first](#comments-and-indented-json), such as that of a settings file |
+| `WriteIndented` | Not there. [Indent the finished JSON](#comments-and-indented-json) where a person reads it |
+| `PropertyNameCaseInsensitive`, `Encoder` | Not there. Stay with System.Text.Json where you need them |
+| `ReferenceHandler.IgnoreCycles` | `[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]` on [the types that can be part of a cycle](usage.md#objects-that-contain-themselves) |
+| `ReferenceHandler.Preserve` | Not there, and an error when you build. Stay with System.Text.Json for documents with `$id` and `$ref` |
+| `JsonSerializerDefaults.Web`, which ASP.NET Core uses | `CamelCase` naming, and [`[JsonNumberHandling]`](usage.md#numbers-in-strings) to read a number in a string. Names are still compared exactly |
 
 ## What is different
 
 - **You mark types, so they must be yours.** For a type from another library, write your own
   with the same members, or [a converter](usage.md#your-own-formats).
-- **A type is read and written as it is declared.** Generic methods that serialize any `T`,
-  `object` members and types known only at run time stay with System.Text.Json.
+- **A type is read and written as it is declared.** For a member of type `object` there are
+  [four ways](#members-of-type-object). A generic method needs `where T : IJson<T>`, which
+  every type with `[Json]` fulfills: `JsonAny.From(value).ToJson()` writes any such `T`, and
+  `JsonAny.FromJson(json).GetValue<T>()` reads it. Types known only at run time stay with
+  System.Text.Json.
+- **A collection of your own**, such as a class that derives from `List<int>`, can't have
+  `[Json]`. Make the member a `List<int>`, or give it a converter.
 - **A single huge object needs more memory.** `FromJsonAsync` has the whole document in memory
   before it reads. System.Text.Json reads it in pieces. For many values, both read one at a
-  time.
+  time: use [an array or JSON lines](usage.md#long-arrays-and-json-lines).
+- **An object that contains itself** is a `JsonException` in both libraries, after 64 levels.
+  With a `JsonSerializerContext`, System.Text.Json can throw an `InvalidOperationException`
+  instead. With `IgnoreCycles` both write the same nulls, and Odinson also finds a cycle that
+  goes through a converter.
 - **JSON lines need white space between values.** `1 2` is two values, `nullnull` is an error.
 - **A collection without a setter** isn't filled by either library. Odinson says so when you
   build.
 - **An enum with two names for one value**, from a library: when you build, only the alphabetical
   order of the names is known, so `HttpStatusCode` 300 is written as `Ambiguous` and not as
   `MultipleChoices`. Both are read. In your own enums the first one counts, in both libraries.
+  Where the name matters, give the member a converter.
 - **Enum converters with settings**, such as a naming policy: use `[JsonStringEnumMemberName]`.
 - **`$type` may stand anywhere**, as with `AllowOutOfOrderMetadataProperties`. Other names that
   begin with `$` are ordinary unknown members, not errors. Interfaces can't have a list of
-  derived types.
+  derived types: use an abstract class.
+- **A date with a point but no digits after it**, such as `2024-01-01T00:00:00.Z` or
+  `2024-01-01T00:00:00.+01:00`, is an error. System.Text.Json accepts it.
 - **Messages of exceptions** have other words. Path, line and position are the same.
+
+## Members of type object
+
+System.Text.Json's source generator compiles a member of type `object`, but not every use of
+it works. Writing throws a `NotSupportedException` unless the value's own type is listed with
+`[JsonSerializable]`, even for an `int` or a `string`. Reading always gives a `JsonElement`.
+
+Odinson says so when you build: [ODIN003](reference.md#compiler-messages). Choose one of these
+instead.
+
+### Any JSON: JsonAny
+
+`JsonAny.From` takes text, a `bool`, a number or a value of a type with `[Json]`:
+
+```csharp
+using System.Text.Json;
+using Odinson;
+
+Setting[] settings = [new("retries", JsonAny.From(3)), new("mode", JsonAny.From("fast")), new("size", JsonAny.From(new Size(4, 2)))];
+foreach (Setting setting in settings)
+{
+    string json = setting.ToJson();
+    Setting read = Setting.FromJson(json)!;
+    string value = read.Value.Kind switch
+    {
+        JsonValueKind.Number => $"the number {read.Value.GetInt32()}",
+        JsonValueKind.Object => $"{read.Value.GetValue<Size>()}",
+        _ => $"the text {read.Value}",
+    };
+    Console.WriteLine($"{json} has {value}");
+}
+
+[Json]
+public partial record Setting(string Name, JsonAny Value);
+
+[Json]
+public partial record Size(int Width, int Height);
+```
+
+```text
+{"Name":"retries","Value":3} has the number 3
+{"Name":"mode","Value":"fast"} has the text fast
+{"Name":"size","Value":{"Width":4,"Height":2}} has Size { Width = 4, Height = 2 }
+```
+
+The JSON is the same as with an `object` member. A `JsonAny` that was never set can't be
+written, so make the member a `JsonAny?` if it may be missing.
+
+### A few types that you know: a base class
+
+```csharp
+using System.Text.Json.Serialization;
+using Odinson;
+
+var drawing = new Drawing("plan", new Circle(2));
+Console.WriteLine(drawing.ToJson());
+Console.WriteLine(Drawing.FromJson(drawing.ToJson())!.Shape);
+
+[Json]
+public partial record Drawing(string Name, Shape Shape);
+
+[Json]
+[JsonDerivedType(typeof(Circle), "circle")]
+[JsonDerivedType(typeof(Square), "square")]
+public abstract partial record Shape;
+
+[Json]
+public partial record Circle(double Radius) : Shape;
+
+[Json]
+public partial record Square(double Side) : Shape;
+```
+
+```text
+{"Name":"plan","Shape":{"$type":"circle","Radius":2}}
+Circle { Radius = 2 }
+```
+
+The JSON differs: an `object` member has no `$type`. It is what System.Text.Json writes with
+the same attributes. `[JsonDerivedType(typeof(Circle))]`, without a name, leaves `$type` out,
+but then nothing can tell which type to read. See [Derived types](usage.md#derived-types).
+
+### The type depends on another member: read it in two steps
+
+An event often comes as its name and a payload. Keep the payload as `JsonAny`, look at the
+name, and read the payload into the right type:
+
+```csharp
+using Odinson;
+
+Envelope[] stored = [new("ItemReceived", JsonAny.From(new ItemReceived(10))), new("ItemDispatched", JsonAny.From(new ItemDispatched(4, "Oslo")))];
+int stock = 0;
+foreach (Envelope envelope in stored)
+{
+    string json = envelope.ToJson();
+    Console.WriteLine(json);
+    Envelope read = Envelope.FromJson(json)!;
+    stock += read.Name switch
+    {
+        "ItemReceived" => read.Payload.GetValue<ItemReceived>()!.Quantity,
+        "ItemDispatched" => -read.Payload.GetValue<ItemDispatched>()!.Quantity,
+        _ => throw new InvalidOperationException($"'{read.Name}' is not an event."),
+    };
+}
+
+Console.WriteLine(stock);
+
+[Json]
+public partial record Envelope(string Name, JsonAny Payload);
+
+[Json]
+public partial record ItemReceived(int Quantity);
+
+[Json]
+public partial record ItemDispatched(int Quantity, string To);
+```
+
+```text
+{"Name":"ItemReceived","Payload":{"Quantity":10}}
+{"Name":"ItemDispatched","Payload":{"Quantity":4,"To":"Oslo"}}
+6
+```
+
+The JSON is the same as with an `object` member. The two members may stand in any order.
+
+### It must stay an object: a converter
+
+The converter decides which types there are, and what each kind of JSON becomes:
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Odinson;
+
+foreach (object value in (object[])["warm", true, 21, 21.5m])
+{
+    string json = new Reading("hall", value).ToJson();
+    object read = Reading.FromJson(json)!.Value!;
+    Console.WriteLine($"{json} has a {read.GetType().Name}");
+}
+
+[Json]
+public partial record Reading(string Room, [property: JsonConverter(typeof(PlainValueConverter))] object? Value);
+
+public static class PlainValueConverter
+{
+    public static object? Read(ref JsonReader reader) => reader.PeekValueKind() switch
+    {
+        JsonValueKind.String => reader.GetString(),
+        JsonValueKind.True or JsonValueKind.False => reader.GetBoolean(),
+        _ => reader.GetDecimal(),
+    };
+
+    public static void Write(ref JsonWriter writer, object value)
+    {
+        switch (value)
+        {
+            case string text: writer.WriteString(text); break;
+            case bool flag: writer.WriteBoolean(flag); break;
+            case int number: writer.WriteNumber(number); break;
+            case decimal number: writer.WriteNumber(number); break;
+            default: throw new NotSupportedException($"A value of type {value.GetType()} can't be written.");
+        }
+    }
+}
+```
+
+```text
+{"Room":"hall","Value":"warm"} has a String
+{"Room":"hall","Value":true} has a Boolean
+{"Room":"hall","Value":21} has a Decimal
+{"Room":"hall","Value":21.5} has a Decimal
+```
+
+The JSON is the same as with an `object` member. What is read isn't: here every number is a
+`decimal`, where System.Text.Json gives a `JsonElement`. `writer.WriteValue(value)` writes a
+value of a type with `[Json]`.
+
+## Comments and indented JSON
+
+System.Text.Json's `JsonNode` does both, also with Native AOT:
+
+```csharp
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Odinson;
+
+const string Text = """
+    {
+      // Seconds.
+      "Timeout": 30,
+    }
+    """;
+var relaxed = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+Options options = Options.FromJson(JsonNode.Parse(Text, null, relaxed)!.ToJsonString())!;
+Console.WriteLine(options.Timeout);
+Console.WriteLine(JsonNode.Parse(options.ToJson()));
+
+[Json]
+public partial record Options(int Timeout);
+```
+
+```text
+30
+{
+  "Timeout": 30
+}
+```

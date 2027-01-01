@@ -7,6 +7,9 @@ internal class PooledOutput(int size = PooledOutput.InitialSize) : IBufferWriter
 {
     protected const int InitialSize = 1024;
 
+    // Clearing a larger buffer each time would make every small value after a large one slow.
+    private const int LargestKept = 64 * 1024;
+
     private byte[] _buffer = ArrayPool<byte>.Shared.Rent(size);
     private int _length;
 
@@ -25,6 +28,13 @@ internal class PooledOutput(int size = PooledOutput.InitialSize) : IBufferWriter
     {
         _buffer.AsSpan().Clear();
         _length = 0;
+        if (_buffer.Length <= LargestKept)
+            return;
+
+        // If there is no memory for the new one, the old one stays and goes back once, in Dispose.
+        byte[] smaller = ArrayPool<byte>.Shared.Rent(InitialSize);
+        SharedBuffer.Return(_buffer, used: 0);
+        _buffer = smaller;
     }
 
     public void Advance(int count)

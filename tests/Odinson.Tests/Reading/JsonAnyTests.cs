@@ -155,10 +155,12 @@ public sealed class JsonAnyTests
         Assert.Equal("5", JsonAny.From(5).ToJson());
         Assert.Equal("18446744073709551615", JsonAny.From(ulong.MaxValue).ToJson());
         Assert.Equal("1.5", JsonAny.From(1.5).ToJson());
+        Assert.Equal("0.1", JsonAny.From(0.1f).ToJson());
         Assert.Equal("2.50", JsonAny.From(2.50m).ToJson());
         Assert.Equal(7, JsonAny.From(new Point { X = 7 })["X"].GetInt32());
         Assert.Equal("null", JsonAny.From<KeepsAll>(null).ToJson());
         Assert.Throws<ArgumentException>(() => JsonAny.From(double.NaN));
+        Assert.Throws<ArgumentException>(() => JsonAny.From(float.NaN));
     }
 
     [Fact]

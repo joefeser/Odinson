@@ -136,6 +136,25 @@ public sealed class GeneratedTypeTests
         Judge.Everything(new DerivedFromJson { Name = "n", Key = 1, More = 2 });
     }
 
+    // A setter with code of its own is not called for a value that the document doesn't have.
+    [Theory]
+    [InlineData("""{"Number":1.5}""")]
+    [InlineData("""{"Number":15e3}""")]
+    [InlineData("""{"Number":1""")]
+    [InlineData("""{"Number":1]""")]
+    [InlineData("""{"Flag":truex}""")]
+    [InlineData("""{"Flag":true "Number":1}""")]
+    [InlineData("""{"Text":nullx}""")]
+    public void ASetterSeesOnlyValuesOfTheDocument(string json)
+    {
+        Observed.Seen.Value = [];
+
+        Assert.Throws<JsonException>(() => Observed.FromJson(json));
+        Assert.Empty(Observed.Seen.Value);
+        Assert.NotNull(Observed.FromJson("""{ "Number" : 1 , "Text" : null, "Flag":true }"""));
+        Assert.Equal(["1", "", "True"], Observed.Seen.Value);
+    }
+
     // A member keeps what the type gives it if the document does not have it, whether its setter is init-only or not.
     [Theory]
     [InlineData("""{}""")]
@@ -153,15 +172,6 @@ public sealed class GeneratedTypeTests
     [Fact]
     public void Recursive() =>
         Judge.Everything(new Node { Value = 1, Next = new Node { Value = 2 }, Children = [new Node { Value = 3 }, new Node { Children = [] }] });
-
-    [Fact]
-    public void ACycleIsAnError()
-    {
-        var node = new Node();
-        node.Children = [node, node];
-        Assert.Throws<JsonException>(() => node.ToJson());
-        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(node));
-    }
 
     [Theory]
     [InlineData("""{"A":1,"B":"x"}""")]

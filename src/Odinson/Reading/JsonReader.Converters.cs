@@ -27,6 +27,8 @@ public ref partial struct JsonReader
     public bool TryGetNull()
     {
         bool isNull = TryReadNull();
+        if (isNull)
+            EndScalar();
         ThrowIfFailed();
         return isNull;
     }
@@ -35,6 +37,7 @@ public ref partial struct JsonReader
     public bool GetBoolean()
     {
         bool value = ReadBoolean();
+        EndScalar();
         ThrowIfFailed();
         return value;
     }
@@ -70,6 +73,7 @@ public ref partial struct JsonReader
     public float GetSingle()
     {
         float value = ReadSingle();
+        EndScalar();
         ThrowIfFailed();
         return value;
     }
@@ -78,6 +82,7 @@ public ref partial struct JsonReader
     public double GetDouble()
     {
         double value = ReadDouble();
+        EndScalar();
         ThrowIfFailed();
         return value;
     }
@@ -86,6 +91,7 @@ public ref partial struct JsonReader
     public decimal GetDecimal()
     {
         decimal value = ReadDecimal();
+        EndScalar();
         ThrowIfFailed();
         return value;
     }
@@ -194,6 +200,14 @@ public ref partial struct JsonReader
     {
         if (_position < _json.Length && _json[_position] is (byte)'.' or (byte)'e' or (byte)'E')
             Fail(JsonError.InvalidNumber);
+        EndScalar();
+    }
+
+    // The same for what else can't follow a number or a word, as in 1x or truex.
+    private void EndScalar()
+    {
+        if (_position < _json.Length && _json[_position] is not (<= (byte)' ' or (byte)',' or (byte)']' or (byte)'}'))
+            Fail(JsonError.UnexpectedByte);
     }
 
     private static JsonFault ReadWrong() => new("The converter read too much or not enough.");

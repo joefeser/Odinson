@@ -54,11 +54,27 @@ internal sealed class ValueClassifier(ConverterReader converters, bool namesEnum
         ["IReadOnlyDictionary`2"] = ValueKind.Dictionary,
     };
 
+    private readonly HashSet<ITypeSymbol> _jsonTypes = new(SymbolEqualityComparer.Default);
+
+    // The types with [Json] in all that was classified.
+    public IEnumerable<ITypeSymbol> JsonTypes => _jsonTypes;
+
+    // What a member's type failed on: itself, or what a collection in it holds.
+    public ITypeSymbol? Unsupported { get; private set; }
+
     // A member's own attributes come before those of its type. Null if the type or its converter is not supported.
     public ValueModel? Classify(ITypeSymbol type, JsonAttributes attributes) =>
         attributes.Argument<ITypeSymbol>("JsonConverter") is { } converter ? converters.Read(converter, type) : Classify(type);
 
     private ValueModel? Classify(ITypeSymbol type)
+    {
+        ValueModel? value = Find(type);
+        if (value is null)
+            Unsupported ??= type;
+        return value;
+    }
+
+    private ValueModel? Find(ITypeSymbol type)
     {
         if (SpecialTypes.TryGetValue(type.SpecialType, out ValueKind special))
             return Create(special, type);
@@ -73,8 +89,10 @@ internal sealed class ValueClassifier(ConverterReader converters, bool namesEnum
             return converters.ReadEnum("JsonStringEnumConverter", named);
         if (new JsonAttributes(named).Argument<ITypeSymbol>("JsonConverter") is { } converter)
             return converters.Read(converter, type);
-        if (HasJsonAttribute(named) || named.ToDisplayString() == WellKnownNames.Value)
-            return Create(ValueKind.JsonType, type);
+        if (HasJsonAttribute(named))
+            _jsonTypes.Add(named);
+        if (_jsonTypes.Contains(named) || named.ToDisplayString() == WellKnownNames.Value)
+            return Create(ValueKind.JsonType, type) with { CanHoldObjects = _jsonTypes.Contains(named) };
         if (named.TypeKind == TypeKind.Enum)
             return new JsonAttributes(named).Unsupported.Any() ? null : WithElement(ValueKind.Enum, type, named.EnumUnderlyingType!);
 
@@ -89,11 +107,19 @@ internal sealed class ValueClassifier(ConverterReader converters, bool namesEnum
     public static bool HasJsonAttribute(ITypeSymbol type) =>
         type.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == WellKnownNames.JsonAttribute);
 
+    // System.Text.Json writes such a type as an array or a dictionary, whatever other members it has.
+    public static bool IsCollection(ITypeSymbol type) => type.AllInterfaces.Any(static contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable);
+
     private ValueModel? CreateDictionary(INamedTypeSymbol type)
     {
         ValueModel? key = ClassifyKey(type.TypeArguments[0]);
         if (key is null || key.Kind is not (ValueKind.EnumKey or ValueKind.String or (>= ValueKind.SByte and <= ValueKind.UInt64)))
+        {
+            // Nothing that can be done to the key's type makes it a name.
+            Unsupported = type;
             return null;
+        }
+
         return WithElement(ValueKind.Dictionary, type, type.TypeArguments[1]) is { } dictionary
             ? dictionary with { Key = key, ReadableName = $"DictionaryOf{key.ReadableName}To{dictionary.Element!.ReadableName}" }
             : null;
@@ -122,7 +148,7 @@ internal sealed class ValueClassifier(ConverterReader converters, bool namesEnum
             ValueKind.Nullable => $"Nullable{element.ReadableName}",
             _ => type.Name,
         };
-        return Create(kind, type) with { Element = element, ReadableName = readable };
+        return Create(kind, type) with { Element = element, ReadableName = readable, CanHoldObjects = element.CanHoldObjects };
     }
 
     private static ValueModel Create(ValueKind kind, ITypeSymbol type) =>

@@ -116,6 +116,34 @@ public sealed class SharedBufferTests
         output.Dispose();
     }
 
+    // Clearing it before each of the small values that follow would take longer than writing them.
+    [Fact]
+    public void AnOutputDoesNotKeepTheBufferOfALargeValue()
+    {
+        using var output = new PooledOutput();
+        output.GetSpan(1 << 20);
+        output.Advance(1 << 20);
+
+        output.Reset();
+
+        Assert.InRange(output.GetMemory().Length, 1, 64 * 1024);
+        Assert.True(output.Written.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1 << 20)]
+    public void AnOutputThatStartsAgainIsCleared(int size)
+    {
+        var output = new PooledOutput();
+        AssertClean(() =>
+        {
+            Encoding.UTF8.GetBytes(Secret, output.GetSpan(size));
+            output.Reset();
+            output.Dispose();
+        });
+    }
+
     // Without the runtime's string builders, which use the pool themselves and leave the text there.
     private static string Repeat(int count) => new StringBuilder(Secret.Length * count).Insert(0, Secret, count).ToString();
 

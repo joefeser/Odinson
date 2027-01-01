@@ -13,6 +13,9 @@ internal sealed class Operations
     private readonly byte[] _order = Documents.Order.ToJsonUtf8Bytes();
     private readonly byte[] _catalog = Documents.Catalog.ToJsonUtf8Bytes();
     private readonly byte[] _account = Documents.Account.ToJsonUtf8Bytes();
+    private readonly byte[] _discussion = Documents.Discussion.ToJsonUtf8Bytes();
+    private readonly byte[] _chain = Documents.Chain.ToJsonUtf8Bytes();
+    private readonly byte[] _tree = Documents.Tree.ToJsonUtf8Bytes();
     private readonly byte[] _accountInOtherOrder = OtherOrder.Of(Documents.Account.ToJsonUtf8Bytes());
     private readonly ArrayBufferWriter<byte> _output = new(OutputSize);
     private readonly Utf8JsonWriter _writer;
@@ -38,6 +41,18 @@ internal sealed class Operations
     public Account? ReadAccountInOtherOrderSystemTextJson() => JsonSerializer.Deserialize(_accountInOtherOrder, AccountContext.Default.Account);
 
     public Account? ReadAccountInOtherOrderOdinson() => Account.FromJson(_accountInOtherOrder);
+
+    public Comment? ReadDiscussionSystemTextJson() => JsonSerializer.Deserialize(_discussion, DiscussionContext.Default.Comment);
+
+    public Comment? ReadDiscussionOdinson() => Comment.FromJson(_discussion);
+
+    public Folder? ReadChainSystemTextJson() => JsonSerializer.Deserialize(_chain, FolderContext.Default.Folder);
+
+    public Folder? ReadChainOdinson() => Folder.FromJson(_chain);
+
+    public Folder? ReadTreeSystemTextJson() => JsonSerializer.Deserialize(_tree, FolderContext.Default.Folder);
+
+    public Folder? ReadTreeOdinson() => Folder.FromJson(_tree);
 
     public int WriteEventSystemTextJson() => Write(Documents.Event, DocumentContext.Default.Event);
 
@@ -72,6 +87,42 @@ internal sealed class Operations
     {
         _output.ResetWrittenCount();
         Documents.Account.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteDiscussionSystemTextJson() => Write(Documents.Discussion, DiscussionContext.Default.Comment);
+
+    public int WriteDiscussionOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Discussion.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteChainSystemTextJson() => Write(Documents.Chain, FolderContext.Default.Folder);
+
+    public int WriteChainOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Chain.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteTreeSystemTextJson() => Write(Documents.Tree, FolderContext.Default.Folder);
+
+    public int WriteTreeOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Tree.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteDepartmentsSystemTextJson() => Write(Documents.Departments, DepartmentContext.Default.Department);
+
+    public int WriteDepartmentsOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Departments.WriteJson(_output);
         return _output.WrittenCount;
     }
 

@@ -27,6 +27,9 @@ internal sealed class DerivedTypesReader(INamedTypeSymbol owner, JsonAttributes 
     public static IEnumerable<string> MemberNames(INamedTypeSymbol type) =>
         (HasList(type) ? Lists(type).Append(type) : Lists(type)).Select(static list => MemberName(new JsonAttributes(list))).Distinct();
 
+    // The types in the list.
+    public IEnumerable<ITypeSymbol> JsonTypes => _types;
+
     // Null if there is no list, or a problem.
     public DerivedTypesModel? Read()
     {

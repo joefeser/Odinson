@@ -21,12 +21,28 @@ public sealed class DiagnosticTests
     [InlineData("[Json] ref partial struct A;", "ODIN002 'A' can't have [Json]: it is a ref struct")]
     [InlineData("[Json] file partial class A;", "ODIN002 'A' can't have [Json]: it is local to its file")]
     [InlineData("[Json] partial class A<T>;", "ODIN002 'A' can't have [Json]: it is generic, or inside a generic type")]
+    [InlineData("[Json] partial class A : List<int>;", "ODIN002 'A' can't have [Json]: it is a collection")]
     [InlineData("partial class O<T> { [Json] partial class A; }", "ODIN002 'A' can't have [Json]: it is generic, or inside a generic type")]
-    [InlineData("[Json] partial class A { public object? X { get; set; } }", "ODIN003 The type 'object?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
-    [InlineData("class B; [Json] partial class A { public B? X { get; set; } }", "ODIN003 The type 'B?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
-    [InlineData("[Json] partial class A { public int[,]? X { get; set; } }", "ODIN003 The type 'int[*,*]?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
-    [InlineData("[Json] partial class A { public Dictionary<double, int>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.Dictionary<double, int>?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
-    [InlineData("class L : List<int>; [Json] partial class A { public L? X { get; set; } }", "ODIN003 The type 'L?' of 'A.X' is not supported. Mark it with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public object? X { get; set; } }", "ODIN003 The type 'object?' of 'A.X' is not supported. Use JsonAny in place of 'object' for any JSON value, or a base type with [JsonDerivedType] if you know the types.")]
+    [InlineData("[Json] partial class A { public dynamic? X { get; set; } }", "ODIN003 The type 'dynamic?' of 'A.X' is not supported. Use JsonAny in place of 'dynamic' for any JSON value, or a base type with [JsonDerivedType] if you know the types.")]
+    [InlineData("[Json] partial class A { public object[]? X { get; set; } }", "ODIN003 The type 'object[]?' of 'A.X' is not supported. Use JsonAny in place of 'object' for any JSON value, or a base type with [JsonDerivedType] if you know the types.")]
+    [InlineData("[Json] partial class A { public List<object?>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.List<object?>?' of 'A.X' is not supported. Use JsonAny in place of 'object' for any JSON value, or a base type with [JsonDerivedType] if you know the types.")]
+    [InlineData("[Json] partial class A { public Dictionary<string, object>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.Dictionary<string, object>?' of 'A.X' is not supported. Use JsonAny in place of 'object' for any JSON value, or a base type with [JsonDerivedType] if you know the types.")]
+    [InlineData("[Json] partial class A { public System.Text.Json.JsonElement X { get; set; } }", "ODIN003 The type 'System.Text.Json.JsonElement' of 'A.X' is not supported. Use JsonAny in place of 'System.Text.Json.JsonElement'.")]
+    [InlineData("[Json] partial class A { public System.Text.Json.JsonDocument? X { get; set; } }", "ODIN003 The type 'System.Text.Json.JsonDocument?' of 'A.X' is not supported. Use JsonAny in place of 'System.Text.Json.JsonDocument'.")]
+    [InlineData("[Json] partial class A { public System.Text.Json.Nodes.JsonObject? X { get; set; } }", "ODIN003 The type 'System.Text.Json.Nodes.JsonObject?' of 'A.X' is not supported. Use JsonAny in place of 'System.Text.Json.Nodes.JsonObject'.")]
+    [InlineData("class B; [Json] partial class A { public B? X { get; set; } }", "ODIN003 The type 'B?' of 'A.X' is not supported. Mark 'B' with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("struct B; [Json] partial class A { public B? X { get; set; } }", "ODIN003 The type 'B?' of 'A.X' is not supported. Mark 'B' with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("class B; [Json] partial class A { public List<B>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.List<B>?' of 'A.X' is not supported. Mark 'B' with [Json], or leave the member out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public Odinson.JsonAttribute? X { get; set; } }", "ODIN003 The type 'Odinson.JsonAttribute?' of 'A.X' is not supported. If 'Odinson.JsonAttribute' is yours, mark it with [Json]. Else give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public System.Text.StringBuilder? X { get; set; } }", "ODIN003 The type 'System.Text.StringBuilder?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("interface B; [Json] partial class A { public B? X { get; set; } }", "ODIN003 The type 'B?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("class B<T>; [Json] partial class A { public B<int>? X { get; set; } }", "ODIN003 The type 'B<int>?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("class L : List<int>; [Json] partial class A { public L? X { get; set; } }", "ODIN003 The type 'L?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public Action? X { get; set; } }", "ODIN003 The type 'System.Action?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public int[,]? X { get; set; } }", "ODIN003 The type 'int[*,*]?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public Dictionary<double, int>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.Dictionary<double, int>?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
+    [InlineData("[Json] partial class A { public Dictionary<object, int>? X { get; set; } }", "ODIN003 The type 'System.Collections.Generic.Dictionary<object, int>?' of 'A.X' is not supported. Give the member a converter with [JsonConverter], or leave it out with [JsonIgnore].")]
     [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public string? X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
     [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public DayOfWeek X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
     [InlineData("[Json] partial class A { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public bool X { get; set; } }", "ODIN013 'A.X' has [JsonNumberHandling], but it is neither a number nor a collection of numbers")]
@@ -86,6 +102,66 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class B : A { public int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'B' can't be used: its member 'K' has the name of the one that says the type")]
     [InlineData("[Json] partial class B : A { [JsonIgnore] public new int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] abstract partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int K { get; set; } }", "ODIN015 The derived types of 'A' can't be used: its member 'K' has the name of the one that says the type")]
     public void AnUnusableListOfDerivedTypesSaysWhy(string source, string message) => Assert.Equal([message], new Compiled(source).Diagnostics);
+
+    private const string Ignores = "[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]";
+
+    // Where the setting makes a difference, it is the same everywhere in a document.
+    [Theory]
+    [InlineData(Ignores + " partial class A { public List<B>? X { get; set; } } [Json] partial class B { public B? Y { get; set; } }", "A", "B")]
+    [InlineData("[Json] partial class A { public Dictionary<int, B?[]>? X { get; set; } }" + Ignores + " partial class B { public B? Y { get; set; } }", "A", "B")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json] partial class B { public C? Y { get; set; } } [Json] partial class C { public C[]? Z { get; set; } }", "A", "B")]
+    [InlineData(Ignores + " partial class A { public C? X { get; set; } } [Json, JsonDerivedType(typeof(C))] partial class B; [Json] partial class C : B { public B? Y { get; set; } }", "A", "C")]
+    [InlineData(Ignores + " partial class C : B { public B? Y { get; set; } } [Json, JsonDerivedType(typeof(C))] partial class B;", "B", "C")]
+    [InlineData(Ignores + " partial class A { public B X { get; set; } } [Json] partial struct B { public B[]? Y { get; set; } }", "A", "B")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json] partial class B { [JsonConverter(typeof(V))] public int[]? Y { get; set; } } static class V { public static int[]? Read(ref JsonReader r) => null; public static void Write(ref JsonWriter w, int[]? v) { } }", "A", "B")]
+    public void TypesThatHandleCyclesDifferentlySayWhich(string source, string container, string contained) =>
+        Assert.Contains($"ODIN016 '{container}' contains '{contained}', but only one of them has ReferenceHandler = IgnoreCycles in [Json]. It must be on both, or on neither.", new Compiled(source).Diagnostics);
+
+    // Where no cycle is possible, or nothing is written, it makes none.
+    [Theory]
+    [InlineData(Ignores + " partial class A { public A? X { get; set; } public B? Y { get; set; } } [Json] partial class B { public int Z { get; set; } public Odinson.JsonAny J { get; set; } }")]
+    [InlineData("[Json] partial class A { public B? X { get; set; } }" + Ignores + " partial class B { public C? Y { get; set; } public List<C>? Z { get; set; } } [Json] partial class C { public string? S { get; set; } }")]
+    [InlineData(Ignores + " partial class A { [JsonIgnore] public B? X { get; set; } } [Json] partial class B { public B? Y { get; set; } }")]
+    [InlineData(Ignores + " partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)] public B? X { get; set; } } [Json] partial class B { public B? Y { get; set; } }")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json] partial class B { [JsonIgnore] public B? Y { get; set; } }")]
+    [InlineData(Ignores + " partial class A { public B? X { get; set; } } [Json, JsonDerivedType(typeof(B)), JsonDerivedType(typeof(C), \"c\")] partial class B; [Json] partial class C : B { public int Y { get; set; } }")]
+    [InlineData("[Json(ReferenceHandler = JsonKnownReferenceHandler.Unspecified)] partial class A { public A? X { get; set; } }")]
+    public void TypesWithoutCyclesFitAny(string source)
+    {
+        var compiled = new Compiled(source);
+
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Empty(compiled.Problems);
+    }
+
+    [Fact]
+    public void ATypeOfALibraryIsLookedAtToo() =>
+        Assert.StartsWith("ODIN016 'A' contains 'B'", Assert.Single(Compiled.Against(
+            "[Json] public partial class B { public B? Y { get; set; } }", Ignores + " partial class A { public B? X { get; set; } }").Diagnostics), StringComparison.Ordinal);
+
+    [Fact]
+    public void PreserveIsNotSupported() =>
+        Assert.Equal(["ODIN017 'A' can't use this ReferenceHandler. Odinson supports IgnoreCycles only. For Preserve, use System.Text.Json."],
+            new Compiled("[Json(ReferenceHandler = JsonKnownReferenceHandler.Preserve)] partial class A;").Diagnostics);
+
+    // What the setting costs is in the types that have it and can hold a cycle.
+    [Fact]
+    public void OnlyTypesThatIgnoreCyclesLookForThem()
+    {
+        const string Source = " partial class A { public int X { get; set; } public List<string>? Y { get; set; } }";
+        Assert.Equal(CodeOf("[Json]" + Source), CodeOf(Ignores + Source));
+        Assert.DoesNotContain("Open", CodeOf("[Json] partial class A { public List<A>? X { get; set; } }"), StringComparison.Ordinal);
+
+        string code = CodeOf(Ignores + " partial class A { public List<A>? X { get; set; } public List<int>? Y { get; set; } }");
+        Assert.Contains("PutStartUnlessOpen((byte)'{', this)", code, StringComparison.Ordinal);
+        Assert.Contains("PutStartUnlessOpen((byte)'[', values)", code, StringComparison.Ordinal);
+        Assert.Contains("PutStart((byte)'[')", code, StringComparison.Ordinal);
+
+        // A struct would be boxed for it.
+        Assert.DoesNotContain(", this)", CodeOf(Ignores + " partial struct A { public List<A>? X { get; set; } }"), StringComparison.Ordinal);
+
+        static string CodeOf(string source) => new Compiled(source).Result.GeneratedSources.Single().SourceText.ToString();
+    }
 
     [Fact]
     public void AnOldLanguageVersionSaysSo() =>
