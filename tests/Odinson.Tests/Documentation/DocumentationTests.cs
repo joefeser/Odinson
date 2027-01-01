@@ -30,9 +30,12 @@ public sealed partial class DocumentationTests
     [MemberData(nameof(Pages))]
     public void EveryPieceOfCodeDoesWhatThePageSays(string page)
     {
-        foreach (CodeBlock block in CodeBlock.In(Path.Combine(Root, page)))
+        CodeBlock[] blocks = [.. CodeBlock.In(Path.Combine(Root, page))];
+        foreach (CodeBlock block in blocks)
         {
-            if (block.File is not null)
+            if (block.IsGenerated)
+                Assert.Contains(block.Code, GeneratedFor(blocks[0]), StringComparison.Ordinal);
+            else if (block.File is not null)
                 Assert.Contains(block.Code, File.ReadAllText(Path.Combine(Root, block.File)).ReplaceLineEndings("\n"), StringComparison.Ordinal);
             else if (block.Output is null)
                 AssertCompiles(block);
@@ -114,6 +117,16 @@ public sealed partial class DocumentationTests
     }
 
     private static Compiled Compile(CodeBlock block) => new(block.Code, Given);
+
+    // Without the namespaces and the indentation that the type gives its members.
+    private static string GeneratedFor(CodeBlock block)
+    {
+        string source = Compile(block).Result.GeneratedSources.Single().SourceText.ToString().ReplaceLineEndings("\n");
+        return Namespaces().Replace(source, string.Empty).Replace("\n    ", "\n", StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"global::(?:\w+\.)*")]
+    private static partial Regex Namespaces();
 
     // What the program prints or, if it doesn't compile, the errors.
     private static string Run(CodeBlock block)

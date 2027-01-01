@@ -1,9 +1,11 @@
 namespace Odinson.Tests.Documentation;
 
-// A block of C# on a page, with what the page says that it prints or, from a comment before it, the file that it is from.
-public sealed record CodeBlock(string Page, int Line, string Code, string? Output, string? File)
+// A block of C# on a page, with what the page says that it prints or, from a comment before it, the file that it is from or
+// that it is what the generator writes for the page's first block.
+public sealed record CodeBlock(string Page, int Line, string Code, string? Output, string? File, bool IsGenerated)
 {
     private const string FileMark = "<!-- samples/";
+    private const string GeneratedMark = "<!-- generated -->";
 
     public static IEnumerable<CodeBlock> In(string path)
     {
@@ -23,7 +25,7 @@ public sealed record CodeBlock(string Page, int Line, string Code, string? Outpu
 
             string before = start > 0 ? lines[start - 1] : string.Empty;
             string? file = before.StartsWith(FileMark, StringComparison.Ordinal) ? before["<!-- ".Length..^" -->".Length] : null;
-            yield return new CodeBlock(Path.GetFileName(path), start + 1, code, output, file);
+            yield return new CodeBlock(Path.GetFileName(path), start + 1, code, output, file, before == GeneratedMark);
         }
     }
 
