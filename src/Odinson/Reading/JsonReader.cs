@@ -299,6 +299,15 @@ public ref partial struct JsonReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     public bool NextName(ulong filter, out ReadOnlySpan<byte> name)
     {
+        // Small objects end here.
+        if ((uint)_position < (uint)_json.Length && _json[_position] == '}')
+        {
+            _position++;
+            _depth--;
+            name = default;
+            return false;
+        }
+
         if (!TryReadNextName(_position, out name))
         {
             if (!NextMember())

@@ -61,23 +61,19 @@ internal static class MemberWalker
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FindQuote(ReadOnlySpan<byte> json, int position)
     {
-        if (AdvSimd.IsSupported)
+        if (AdvSimd.IsSupported && json.Length - position >= 2 * sizeof(ulong))
         {
             // Names are short, and a word's answer is where it is needed at once.
-            ulong word = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), position));
-            if (json.Length - position >= Vector128<byte>.Count)
+            ulong stops = FindStops(ReadWord(json, position));
+            if (stops == 0)
+                stops = FindStops(ReadWord(json, position += sizeof(ulong)));
+            if (stops != 0)
             {
-                ulong stops = FindStops(word);
-                if (stops == 0)
-                    stops = FindStops(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), position += sizeof(ulong))));
-                if (stops != 0)
-                {
-                    position += BitOperations.TrailingZeroCount(stops) >> 3;
-                    return At(json, position) == '"' ? position : NotFound;
-                }
-
-                position += sizeof(ulong);
+                position += BitOperations.TrailingZeroCount(stops) >> 3;
+                return At(json, position) == '"' ? position : NotFound;
             }
+
+            position += sizeof(ulong);
         }
 
         for (; json.Length - position >= Vector128<byte>.Count; position += Vector128<byte>.Count)
@@ -117,6 +113,9 @@ internal static class MemberWalker
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte At(ReadOnlySpan<byte> json, int position) => Unsafe.Add(ref MemoryMarshal.GetReference(json), position);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong ReadWord(ReadOnlySpan<byte> json, int position) => Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), position));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<byte> Read(ReadOnlySpan<byte> json, int position) => Vector128.LoadUnsafe(ref MemoryMarshal.GetReference(json), (nuint)position);
