@@ -40,6 +40,28 @@ public class JsonWriterTests
         }
     }
 
+    // Characters outside ASCII are written eight at a time. Anything else among them ends that, wherever it stands.
+    [Fact]
+    public void ACharacterInTextOutsideAsciiIsWrittenAsTheReferenceWritesItAtEveryPlace()
+    {
+        string[] pieces = ["", "a", "<", "\n", "\u007f", "\u0080", "\ud7ff", "\ud800", "\udfff", "\ue000", "\uffff", "\ud83d\ude00"];
+        foreach (string piece in pieces)
+        {
+            for (int length = 0; length <= 26; length++)
+            {
+                for (int place = 0; place <= length; place++)
+                {
+                    string text = string.Concat(Enumerable.Range(0, place).Select(static i => (char)(0x65E5 + i * 0x0F1F % 0x6000))) +
+                        piece + new string('\u09AF', length - place);
+                    byte[] expected = JsonSerializer.SerializeToUtf8Bytes(text);
+                    Assert.Equal(expected, Into(expected.Length, text));
+                    Assert.Equal(expected, Into(expected.Length + 9, text));
+                    Assert.Null(Into(expected.Length - 1, text));
+                }
+            }
+        }
+    }
+
     // Null if the buffer is too small.
     private static byte[]? Into(int size, string text)
     {

@@ -1,3 +1,7 @@
+using System;
+using System.Buffers.Binary;
+using System.Numerics;
+
 namespace Odinson.Reading;
 
 // Reads the digits of an integer.
@@ -13,8 +17,17 @@ internal static class IntegerParser
         magnitude = 0;
         error = JsonError.None;
         int count = 0;
+        int digits = sizeof(ulong);
+        while (digits == sizeof(ulong) && json.Length - count >= sizeof(ulong))
+        {
+            uint value = ReadEight(BinaryPrimitives.ReadUInt64LittleEndian(json[count..]), out digits);
+            magnitude = magnitude * PowersOfTen[digits] + value;
+            count += digits;
+        }
+
+        // The end of the document is too near for eight.
         uint digit;
-        while (count < json.Length && (digit = (uint)(json[count] - '0')) <= 9)
+        while (digits == sizeof(ulong) && count < json.Length && (digit = (uint)(json[count] - '0')) <= 9)
         {
             magnitude = magnitude * 10 + digit;
             count++;
@@ -34,5 +47,24 @@ internal static class IntegerParser
         }
 
         return count;
+    }
+
+    private static ReadOnlySpan<uint> PowersOfTen => [1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000];
+
+    // The value of the digits at the start of eight characters, and their number.
+    private static uint ReadEight(ulong characters, out int digits)
+    {
+        // Digits become 0 to 9. Adding 118 then sets the high bit of every other byte. A carry can only reach bytes after one.
+        ulong values = characters ^ 0x3030303030303030;
+        ulong others = (values | (values + 0x7676767676767676)) & 0x8080808080808080;
+        digits = BitOperations.TrailingZeroCount(others) >> 3;
+        if (digits == 0)
+            return 0;
+
+        // Zeros take the places before fewer than eight digits. Then pairs, fours and the whole become one number each.
+        values <<= 64 - 8 * digits;
+        values = (values * 10 + (values >> 8)) & 0x00FF00FF00FF00FF;
+        values = (values * 100 + (values >> 16)) & 0x0000FFFF0000FFFF;
+        return (uint)(values * 10_000 + (values >> 32));
     }
 }

@@ -275,9 +275,16 @@ public ref struct JsonWriter
         while (!text.IsEmpty && _error == JsonWriteError.None)
         {
             if (CharacterEscaper.IsSafe(text[0]))
+            {
                 Reserve(_output is null ? 1 : text.Length);
+            }
             else
-                text = text[PutEscape(text)..];
+            {
+                int escaped = CodeUnitEscapes.Write(text, _buffer[_position..]);
+                _position += escaped * CodeUnitEscapes.Length;
+                text = text[(escaped == 0 ? PutEscape(text) : escaped)..];
+            }
+
             int copied = SafeText.Copy(text, _buffer[_position..]);
             _position += copied;
             text = text[copied..];
