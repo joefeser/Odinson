@@ -314,7 +314,12 @@ public ref struct JsonWriter
         while (!text.IsEmpty && _error == JsonWriteError.None)
         {
             int length = Math.Min(text.Length, LongestPart);
-            int read = _output is null && _buffer.Length - _position < RelaxedText.RoomFor(length)
+            int room = RelaxedText.RoomFor(length);
+            if (_output is not null)
+                Reserve(room);
+
+            // An output may hand out less than it was asked for, and Copy does not look.
+            int read = _buffer.Length - _position < room
                 ? PutShortRelaxed(text[..Math.Min(length, RelaxedText.Count)])
                 : PutRelaxed(text[..length]);
             text = text[read..];
@@ -335,8 +340,6 @@ public ref struct JsonWriter
 
     private int PutRelaxed(scoped ReadOnlySpan<char> text)
     {
-        if (!Reserve(RelaxedText.RoomFor(text.Length)))
-            return text.Length;
         int read = RelaxedText.Copy(text, ref _buffer[_position], out int written);
         _position += written;
         return read;

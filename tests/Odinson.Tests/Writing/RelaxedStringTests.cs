@@ -68,6 +68,18 @@ public class RelaxedStringTests
         }
     }
 
+    // An output must give as much as it is asked for, but not each one does.
+    [Fact]
+    public void AnOutputThatGivesLessThanItIsAskedForIsNotOverrun()
+    {
+        string text = new('\u6F22', 300);
+        var output = new SmallOutput();
+        Write(output, text);
+
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(text, s_relaxed), output.Written);
+        Assert.Equal(-1, output.Behind.IndexOfAnyExcept((byte)0xAA));
+    }
+
     private static void AssertText(string text)
     {
         byte[] expected = JsonSerializer.SerializeToUtf8Bytes(text, s_relaxed);
@@ -98,5 +110,26 @@ public class RelaxedStringTests
         bool isWhole = writer.TryEnd(out int length);
         Assert.Equal(-1, all.AsSpan(size).IndexOfAnyExcept((byte)0xAA));
         return isWhole ? all[..length] : null;
+    }
+
+    // Gives 64 bytes at a time.
+    private sealed class SmallOutput : IBufferWriter<byte>
+    {
+        private const int Size = 64;
+
+        private readonly byte[] _buffer = new byte[4096];
+        private readonly List<byte> _written = [];
+
+        public SmallOutput() => _buffer.AsSpan(Size).Fill(0xAA);
+
+        public byte[] Written => _written.ToArray();
+
+        public ReadOnlySpan<byte> Behind => _buffer.AsSpan(Size);
+
+        public void Advance(int count) => _written.AddRange(_buffer.AsSpan(0, count));
+
+        public Memory<byte> GetMemory(int sizeHint = 0) => _buffer.AsMemory(0, Size);
+
+        public Span<byte> GetSpan(int sizeHint = 0) => _buffer.AsSpan(0, Size);
     }
 }

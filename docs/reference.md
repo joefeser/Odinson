@@ -108,7 +108,8 @@ versions may add values, so give a `switch` a default case.
 
 Everything outside ASCII is escaped, and so are `<`, `>`, `&`, `'`, `+` and `` ` ``, as
 System.Text.Json does it. The text is safe in HTML and any reader turns it back. A type with
-[`UseRelaxedEscaping`](usage.md#text-that-isnt-english) writes most of it as it is.
+[`UseRelaxedEscaping`](usage.md#text-that-isnt-english) writes most of it as it is, also as a part
+of another type's JSON. Such text isn't safe in HTML.
 
 `ReadJson` and `WriteJson(ref JsonWriter)` are what generated types call for each other. You
 don't need them.

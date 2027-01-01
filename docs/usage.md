@@ -934,6 +934,9 @@ public partial class PlainDish
 > are no longer escaped, so a text from a user could end the element and run as code. Use it
 > where the JSON goes to a program: in an API that answers with `application/json`, a file, a
 > queue or a log.
+>
+> This also counts for a type without the setting that has a member of such a type: that part
+> isn't escaped. In System.Text.Json the encoder of the outer call decides for everything.
 
 - It is what `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` does in System.Text.Json, character for
   character. So emoji and all other characters above U+FFFF stay `\u` codes, and so do control
