@@ -1,6 +1,9 @@
-using System.Buffers.Binary;
+using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 
 namespace Odinson.Reading;
 
@@ -17,14 +20,21 @@ internal static class WhiteSpace
     public static int Skip(ReadOnlySpan<byte> json, ref int position)
     {
         int next = position;
-
-        // An indentation of more than one level is worth reading as words.
-        if (json.Length - next > sizeof(ulong) && json[next] == '\n' && json[next + 4] == ' ')
+        if (json.Length - next > Vector128<byte>.Count + 1)
         {
-            next++;
-            int spaces = sizeof(ulong);
-            for (; spaces == sizeof(ulong) && json.Length - next >= sizeof(ulong); next += spaces)
-                spaces = BitOperations.TrailingZeroCount(BinaryPrimitives.ReadUInt64LittleEndian(json[next..]) ^ EightSpaces) >> 3;
+            byte first = json[next];
+            if (first == ' ' || first == '\n')
+            {
+                next++;
+                if (first == '\n')
+                    next += CountSpaces(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), next));
+                byte after = Unsafe.Add(ref MemoryMarshal.GetReference(json), next);
+                if (after > ' ')
+                {
+                    position = next;
+                    return after;
+                }
+            }
         }
 
         for (; (uint)next < (uint)json.Length; next++)
@@ -39,5 +49,17 @@ internal static class WhiteSpace
 
         position = next;
         return -1;
+    }
+
+    // How many of 16 bytes are spaces before the first other one. ARM64 has no single instruction for a vector's mask.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CountSpaces(ref byte bytes)
+    {
+        if (!AdvSimd.IsSupported)
+            return BitOperations.TrailingZeroCount(~Vector128.Equals(Vector128.LoadUnsafe(ref bytes), Vector128.Create((byte)' ')).ExtractMostSignificantBits());
+        ulong others = Unsafe.ReadUnaligned<ulong>(ref bytes) ^ EightSpaces;
+        return others != 0
+            ? BitOperations.TrailingZeroCount(others) >> 3
+            : 8 + (BitOperations.TrailingZeroCount(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref bytes, sizeof(ulong))) ^ EightSpaces) >> 3);
     }
 }

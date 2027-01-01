@@ -247,6 +247,11 @@ public ref partial struct JsonReader
                 return;
             }
         }
+        else if (next == '"')
+        {
+            ReadRawString(out _);
+            return;
+        }
         else if (next > '"')
         {
             int length = ValueWalker.MeasureShort(_json, _position);
