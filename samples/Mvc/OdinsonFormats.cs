@@ -75,6 +75,9 @@ public sealed class OdinsonFormats
             SupportedMediaTypes.Add("application/json");
         }
 
+        // Null is left to ASP.NET Core, which answers it with a 204.
+        public override bool CanWriteResult(OutputFormatterCanWriteContext context) => context.Object is not null && base.CanWriteResult(context);
+
         protected override bool CanWriteType(Type? type) => type is not null && _formats.ContainsKey(type);
 
         public override Task WriteResponseBodyAsync(OutputFormatterWriteContext context) =>

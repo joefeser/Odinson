@@ -8,6 +8,8 @@ public sealed record Body<T>(T Value) : IBindableFromHttpContext<Body<T>>, IResu
 {
     public static async ValueTask<Body<T>?> BindAsync(HttpContext context, ParameterInfo parameter)
     {
+        if (!context.Request.HasJsonContentType())
+            throw new BadHttpRequestException("The body is not declared as JSON.", StatusCodes.Status415UnsupportedMediaType);
         try
         {
             T? value = await JsonExtensions.FromJsonAsync<T>(context.Request.BodyReader, context.RequestAborted);

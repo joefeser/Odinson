@@ -16,7 +16,7 @@ app.Use(async (context, next) =>
     }
     catch (BadHttpRequestException error)
     {
-        await Results.BadRequest(error.Message).ExecuteAsync(context);
+        await Results.Text(error.Message, statusCode: error.StatusCode).ExecuteAsync(context);
     }
 });
 

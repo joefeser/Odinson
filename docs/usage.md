@@ -1286,6 +1286,8 @@ public sealed record Body<T>(T Value) : IBindableFromHttpContext<Body<T>>, IResu
 {
     public static async ValueTask<Body<T>?> BindAsync(HttpContext context, ParameterInfo parameter)
     {
+        if (!context.Request.HasJsonContentType())
+            throw new BadHttpRequestException("The body is not declared as JSON.", StatusCodes.Status415UnsupportedMediaType);
         try
         {
             T? value = await JsonExtensions.FromJsonAsync<T>(context.Request.BodyReader, context.RequestAborted);
@@ -1318,7 +1320,7 @@ app.Use(async (context, next) =>
     }
     catch (BadHttpRequestException error)
     {
-        await Results.BadRequest(error.Message).ExecuteAsync(context);
+        await Results.Text(error.Message, statusCode: error.StatusCode).ExecuteAsync(context);
     }
 });
 
@@ -1333,7 +1335,8 @@ app.MapGet("/orders/{id:int}", (int id) =>
     orders.TryGetValue(id, out Order? order) ? new Body<Order>(order) : Results.NotFound());
 ```
 
-Wrong JSON, the document `null` and an empty body are answered with a 400 that says what is wrong.
+Wrong JSON, the document `null` and an empty body are answered with a 400 that says what is wrong,
+a body that isn't declared as JSON with a 415, and one over the server's limit with a 413.
 
 ### Controllers
 
@@ -1370,6 +1373,7 @@ public sealed class OrdersController : ControllerBase
 - Types that you don't add, such as a `List<Order>` that an action returns, stay with
   System.Text.Json.
 - A wrong body gives the usual answer with a 400, and Odinson's message is in it.
+- An action that returns `null` gives the usual 204 without a body.
 
 ## HttpClient
 

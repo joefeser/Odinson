@@ -56,7 +56,7 @@ publish HttpClient
 check HttpClient
 stop
 
-# The same requests to both: right, unknown, wrong in two ways, null and empty.
+# The same requests to both: right, unknown, wrong in two ways, null, empty and not declared as JSON.
 orders=http://localhost:5080/orders
 for sample in WebApiBodies Mvc; do
   start "$sample"
@@ -68,6 +68,7 @@ for sample in WebApiBodies Mvc; do
   ask '* 400' "${send[@]}" '{"id":7'
   ask '* 400' "${send[@]}" 'null'
   ask '* 400' "${send[@]}" ''
+  ask '* 415' -H 'Content-Type: text/plain' "$orders" -d '{"id":7,"customer":"Ada","total":12.5}'
   stop
   echo "$sample: as expected"
 done
