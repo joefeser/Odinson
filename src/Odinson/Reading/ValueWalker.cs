@@ -14,6 +14,9 @@ namespace Odinson.Reading;
 //
 // Each byte of a block is one bit, and so is each rule about which token may follow which: all tokens of a block are checked
 // at once. Only brackets are looked at one by one, for what they enclose, and numbers and words, for how they are written.
+//
+// What the loop calls for most blocks has to be inlined, and Native AOT has no profile that tells it so. A call takes the
+// vectors out of their registers, which cost ARM64 a third of the time.
 internal static class ValueWalker
 {
     public const int NotFound = -1;
@@ -158,6 +161,7 @@ internal static class ValueWalker
     }
 
     // The first of some names in a block that the filter lets pass. One that holds a backslash or goes on in the next block passes too.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FindName(ByteBlock block, ulong quotes, ulong names, ref byte bytes, ulong filter)
     {
         for (; names != 0; names &= names - 1)
@@ -274,5 +278,6 @@ internal static class ValueWalker
         return length != 0 && length < rest.Length && IsEnd(rest[length]);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsEnd(byte next) => next is (byte)',' or (byte)'}' or (byte)']' or (byte)' ' or (byte)'\n' or (byte)'\r' or (byte)'\t';
 }
