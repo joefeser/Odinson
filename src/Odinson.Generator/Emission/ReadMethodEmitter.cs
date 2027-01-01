@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Odinson.Generator.Model;
+using Odinson.Reading;
 
 namespace Odinson.Generator.Emission;
 
@@ -86,7 +87,8 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
         code.Line();
         if (SkipsToNames(members))
         {
-            code.Line("if (reader.SkipToName(out name))");
+            ulong filter = members.Aggregate(0UL, static (all, member) => NameFilter.Add(all, System.Text.Encoding.UTF8.GetBytes(member.JsonName)));
+            code.Line($"if (reader.SkipToName(0x{filter:X}, out name))");
             code.Line("    goto Find;");
             code.Line("break;");
             EmitMembers(members);
@@ -109,7 +111,7 @@ internal sealed class ReadMethodEmitter(CodeWriter code, ValueReadEmitter values
     }
 
     // Members that no one wants often come in a row.
-    private bool SkipsToNames(MemberModel[] members) => members.Length > 0 && !type.RejectsUnknownMembers && type.ExtraMembers is null;
+    private bool SkipsToNames(MemberModel[] members) => members.Length > 0 && !type.IsListed && !type.RejectsUnknownMembers && type.ExtraMembers is null;
 
     private void EmitSwitch(MemberModel[] members)
     {

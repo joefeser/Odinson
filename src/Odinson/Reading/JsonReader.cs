@@ -22,6 +22,9 @@ public ref partial struct JsonReader
     private JsonError _error;
     private int _errorPosition;
 
+    // Whether the walker may look for members. Where it finds a fault, the reader goes on alone, or each step would look again.
+    private bool _isWalkable = true;
+
     // For an error whose text says more than its kind.
     private JsonFault? _fault;
 
@@ -265,27 +268,44 @@ public ref partial struct JsonReader
     }
 
     /// <summary>Passes over a member's value and reads the next member's name and its colon. False at the object's end.</summary>
+    /// <remarks>Members whose names the filter does not let pass are passed over too.</remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public bool SkipToName(out ReadOnlySpan<byte> name)
+    public bool SkipToName(ulong filter, out ReadOnlySpan<byte> name)
     {
         ReadOnlySpan<byte> json = _json;
         int end = MemberWalker.FindValueEnd(json, _position);
-        if (end == MemberWalker.NotFound)
+        if (end != MemberWalker.NotFound)
         {
-            Skip();
-            end = _position;
+            int quote = MemberWalker.FindNameEnd(json, end, out int start);
+            if (quote != MemberWalker.NotFound)
+            {
+                _position = quote + 2;
+                name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
+                if (NameFilter.MayHold(filter, name.Length, json[start]))
+                    return true;
+            }
         }
 
-        int quote = MemberWalker.FindNameEnd(json, end, out int start);
-        if (quote != MemberWalker.NotFound)
+        // What it does not like comes before the next wanted member, so no later walk would get past it either.
+        int found = _isWalkable ? ValueWalker.FindName(json, _position, MaxDepth - _depth + 1, filter) : ValueWalker.NotFound;
+        if (found > ValueWalker.NotFound)
         {
-            _position = quote + 2;
-            name = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start), quote - start);
+            _position = found;
+            _depth--;
+            name = default;
+            return false;
+        }
+
+        if (found != ValueWalker.NotFound)
+        {
+            _position = ~found;
+            name = ReadName();
             return true;
         }
 
-        _position = end;
+        _isWalkable = false;
+        Skip();
         bool any = NextMember();
         name = any ? ReadName() : default;
         return any;

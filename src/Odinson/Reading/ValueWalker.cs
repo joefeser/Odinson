@@ -8,8 +8,8 @@ using System.Runtime.Intrinsics.X86;
 
 namespace Odinson.Reading;
 
-// Finds the end of an object or array that nobody wants, and checks all of it, 64 bytes at a time. Whatever it does not like
-// it leaves to the reader, which knows the error and its place.
+// Finds the end of an object or array that nobody wants, or the next member that someone may want, and checks all before it, 64
+// bytes at a time. Whatever it does not like it leaves to the reader, which knows the error and its place.
 //
 // Each byte of a block is one bit, and so is each rule about which token may follow which: all tokens of a block are checked
 // at once. Only brackets are looked at one by one, for what they enclose, and numbers and words, for how they are written.
@@ -20,8 +20,15 @@ internal static class ValueWalker
     private const ulong OddBits = 0xAAAAAAAAAAAAAAAA;
 
     // start is where the object or array begins. The result is the index after its end, or NotFound.
+    public static int FindEnd(ReadOnlySpan<byte> json, int start, int maxLevels) => Walk(json, start, 0, maxLevels, 0);
+
+    // start is where a member's value is expected. The result is the index after the end of the member's object, NotFound, or the
+    // complement of the index where a name begins that the filter lets pass.
+    public static int FindName(ReadOnlySpan<byte> json, int start, int maxLevels, ulong filter) => Walk(json, start, 1, maxLevels, filter);
+
+    // levels is 1 inside of an object, whose names the filter is for, and otherwise 0.
     [SkipLocalsInit]
-    public static int FindEnd(ReadOnlySpan<byte> json, int start, int maxLevels)
+    private static int Walk(ReadOnlySpan<byte> json, int start, int levels, int maxLevels, ulong filter)
     {
         ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(json), start);
         int length = json.Length - start;
@@ -36,8 +43,7 @@ internal static class ValueWalker
         ulong isAfterSeparator = 1, isBeforeName = 0, isAfterName = 0;
 
         // One bit for each level: whether it is an object.
-        ulong objects = 0;
-        int levels = 0;
+        ulong objects = (ulong)levels;
         for (int place = 0; place < length; place += ByteBlock.Length)
         {
             ByteBlock block = length - place >= ByteBlock.Length ? ByteBlock.Read(ref Unsafe.Add(ref first, place)) : ReadLast(json[(start + place)..]);
@@ -71,16 +77,29 @@ internal static class ValueWalker
             // What only an array may hold: no name where an object has one, or a name without its colon.
             ulong elements = (names & ~(texts | closes)) | (afterName & ~colons);
             ulong inside = ulong.MaxValue;
+            ulong candidates = names & texts;
+            int name = NotFound;
             for (ulong brackets = opens | closes; ; brackets &= brackets - 1)
             {
                 // Up to the next bracket, and with it, all is in the same object or array.
                 ulong part = brackets ^ (brackets - 1);
                 if (((objects & 1) != 0 ? elements : colons) is var misplaced && (misplaced & part) != 0)
                     return NotFound;
+                if (filter != 0 && levels == 1)
+                {
+                    name = FindName(block, quotes, candidates & part, ref Unsafe.Add(ref first, place), filter);
+                    if (name != NotFound)
+                    {
+                        inside = (1UL << name) - 1;
+                        break;
+                    }
+                }
+
                 if (brackets == 0)
                     break;
                 elements &= ~part;
                 colons &= ~part;
+                candidates &= ~part;
                 int bracket = BitOperations.TrailingZeroCount(brackets);
                 ulong isObject = (uint)Unsafe.Add(ref first, place + bracket) >> 5 & 1;
                 if ((opens >> bracket & 1) != 0)
@@ -112,8 +131,25 @@ internal static class ValueWalker
             escaped &= strings & inside;
             if (escaped != 0 && !AreEscapes(json, start + place, escaped))
                 return NotFound;
+            if (name != NotFound)
+                return ~(start + place + name);
             if (levels == 0)
                 return start + place + ByteBlock.Length - BitOperations.LeadingZeroCount(inside);
+        }
+
+        return NotFound;
+    }
+
+    // The first of some names in a block that the filter lets pass. One that holds a backslash or goes on in the next block passes too.
+    private static int FindName(ByteBlock block, ulong quotes, ulong names, ref byte bytes, ulong filter)
+    {
+        for (; names != 0; names &= names - 1)
+        {
+            int start = BitOperations.TrailingZeroCount(names);
+            ulong behind = quotes >> start >> 1;
+            int length = BitOperations.TrailingZeroCount(behind);
+            if (behind == 0 || (block.Backslashes >> start >> 1 & ((behind & (0 - behind)) - 1)) != 0 || NameFilter.MayHold(filter, length, Unsafe.Add(ref bytes, start + 1)))
+                return start;
         }
 
         return NotFound;

@@ -71,7 +71,7 @@ public static Order ReadJson(ref JsonReader reader)
                 break;
         }
 
-        if (reader.SkipToName(out name))
+        if (reader.SkipToName(0x20080800000000, out name))
             goto Find;
         break;
 
