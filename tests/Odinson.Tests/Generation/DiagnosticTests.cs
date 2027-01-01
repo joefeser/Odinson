@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Odinson.Tests.Generation;
@@ -59,6 +60,7 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny> X { get; } = []; }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it needs a getter and a setter")]
     [InlineData("[Json] partial class A { [JsonExtensionData] public Dictionary<string, Odinson.JsonAny>? X { set { } } }", "ODIN014 'A.X' can't keep the members that its type doesn't know: it needs a getter and a setter")]
     [InlineData("[Json, JsonPolymorphic] partial class A;", "ODIN015 The derived types of 'A' can't be used: it lists none with [JsonDerivedType]")]
+    [InlineData("[Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\ud800\"), JsonDerivedType(typeof(A), \"a\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of the member that says the type has half of a surrogate pair")]
     [InlineData("[Json, JsonDerivedType(typeof(A), \"a\")] abstract partial class A;", "ODIN015 The derived types of 'A' can't be used: 'A' is abstract")]
     [InlineData("[Json] partial class A { public A(int a) { } public A(string b) { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
     [InlineData("[Json] partial class A { private A() { } }", "ODIN005 'A' has no constructor that Odinson can choose. Give it one without parameters, or mark one with [JsonConstructor].")]
@@ -99,9 +101,18 @@ public sealed class DiagnosticTests
     [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\"), JsonDerivedType(typeof(B), 1)] partial class A;", "ODIN015 The derived types of 'A' can't be used: 'B' is listed twice")]
     [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\"), JsonDerivedType(typeof(A), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: two of them have the name 'b'")]
     [InlineData("[Json] partial class B : A; [Json, JsonDerivedType(typeof(B), \"b\\ud800\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of 'B' has half of a surrogate pair")]
+    [InlineData("[Json] partial class B : A; [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\ud800\"), JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of the member that says the type has half of a surrogate pair")]
+    [InlineData("[Json] partial class B : A; [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\udc00\"), JsonDerivedType(typeof(B), \"b\")] abstract partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of the member that says the type has half of a surrogate pair")]
+    [InlineData("[Json] partial class B : A; [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\ud800\"), JsonDerivedType(typeof(B))] partial class A;", "ODIN015 The derived types of 'A' can't be used: the name of the member that says the type has half of a surrogate pair")]
     [InlineData("[Json] partial class B : A { public int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] partial class A;", "ODIN015 The derived types of 'B' can't be used: its member 'K' has the name of the one that says the type")]
     [InlineData("[Json] partial class B : A { [JsonIgnore] public new int K { get; set; } } [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"K\"), JsonDerivedType(typeof(B), \"b\")] abstract partial class A { [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int K { get; set; } }", "ODIN015 The derived types of 'A' can't be used: its member 'K' has the name of the one that says the type")]
-    public void AnUnusableListOfDerivedTypesSaysWhy(string source, string message) => Assert.Equal([message], new Compiled(source).Diagnostics);
+    public void AnUnusableListOfDerivedTypesSaysWhy(string source, string message)
+    {
+        var compiled = new Compiled(source);
+
+        Assert.Equal([message], compiled.Diagnostics);
+        Assert.Empty(compiled.Problems.Where(static problem => problem.Severity == DiagnosticSeverity.Error && !problem.Id.StartsWith("ODIN", StringComparison.Ordinal)));
+    }
 
     private const string Ignores = "[Json(ReferenceHandler = JsonKnownReferenceHandler.IgnoreCycles)]";
 
@@ -210,6 +221,7 @@ public sealed class DiagnosticTests
     [InlineData("[Json] sealed partial class A { [JsonInclude] private int X; [JsonInclude] internal int Y { get; private set; } }")]
     [InlineData("[Obsolete] class O; [Json] partial class A { [Obsolete] public int X { get; set; } }")]
     [InlineData("[Json] readonly partial struct A { public int X { get; init; } }")]
+    [InlineData("[Json] partial class B : A; [Json, JsonPolymorphic(TypeDiscriminatorPropertyName = \"k\\ud83d\\ude00\"), JsonDerivedType(typeof(B), \"b\")] partial class A;")]
     public void TheGeneratedCodeCompiles(string source)
     {
         var compiled = new Compiled(source);
