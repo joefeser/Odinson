@@ -16,6 +16,7 @@ internal sealed class Operations
     private readonly byte[] _discussion = Documents.Discussion.ToJsonUtf8Bytes();
     private readonly byte[] _chain = Documents.Chain.ToJsonUtf8Bytes();
     private readonly byte[] _tree = Documents.Tree.ToJsonUtf8Bytes();
+    private readonly byte[] _messages = SampleMessages.Create();
     private readonly byte[] _accountInOtherOrder = OtherOrder.Of(Documents.Account.ToJsonUtf8Bytes());
     private readonly ArrayBufferWriter<byte> _output = new(OutputSize);
     private readonly Utf8JsonWriter _writer;
@@ -53,6 +54,10 @@ internal sealed class Operations
     public Folder? ReadTreeSystemTextJson() => JsonSerializer.Deserialize(_tree, FolderContext.Default.Folder);
 
     public Folder? ReadTreeOdinson() => Folder.FromJson(_tree);
+
+    public MessagePage? ReadMessagesSystemTextJson() => JsonSerializer.Deserialize(_messages, MessageContext.Default.MessagePage);
+
+    public MessagePage? ReadMessagesOdinson() => MessagePage.FromJson(_messages);
 
     public int WriteEventSystemTextJson() => Write(Documents.Event, DocumentContext.Default.Event);
 
@@ -123,6 +128,15 @@ internal sealed class Operations
     {
         _output.ResetWrittenCount();
         Documents.Departments.WriteJson(_output);
+        return _output.WrittenCount;
+    }
+
+    public int WriteMessagesSystemTextJson() => Write(Documents.Messages, MessageContext.Default.MessagePage);
+
+    public int WriteMessagesOdinson()
+    {
+        _output.ResetWrittenCount();
+        Documents.Messages.WriteJson(_output);
         return _output.WrittenCount;
     }
 
